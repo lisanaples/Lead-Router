@@ -26,6 +26,17 @@ module.exports = async function handler(request, response) {
     }
 
     const workspace = await getWorkspace();
+    if (body.confirmationOnly) {
+      const confirmations = await Promise.all(leadIds.map(async (leadId) => {
+        const lead = (workspace.leads || []).find((entry) => String(entry.id) === String(leadId) && entry.assignedTo === owner);
+        if (!lead) return { leadId, email: false, push: false, error: "Claimed lead not found." };
+        const confirmation = await notifyClaimingMember(workspace, lead, owner);
+        recordNotificationDelivery(lead, [confirmation], "Batch claim confirmation sent");
+        return { leadId: lead.id, ...confirmation };
+      }));
+      await saveWorkspace(workspace);
+      return response.status(200).json({ ok: true, confirmations });
+    }
     const claimed = [];
     const failed = [];
     for (const leadId of leadIds) {
@@ -36,6 +47,11 @@ module.exports = async function handler(request, response) {
 
     // Save every successful claim together so rapid claims cannot overwrite one another.
     if (claimed.length) await saveWorkspace(workspace);
+
+    if (body.skipConfirmation) {
+      response.status(200).json({ ok: claimed.length > 0, claimed, failed, confirmationsPending: claimed.map((lead) => lead.id) });
+      return;
+    }
 
     const confirmations = await Promise.all(claimed.map(async (lead) => {
       const confirmation = await notifyClaimingMember(workspace, lead, owner);
