@@ -23,6 +23,14 @@ module.exports = async function handler(request, response) {
     const leadId = body.leadId || url.searchParams.get("leadId") || url.searchParams.get("claim");
     const owner = body.owner || url.searchParams.get("owner");
     const workspace = await getWorkspace();
+    if (body.confirmationOnly) {
+      const lead = (workspace.leads || []).find((entry) => String(entry.id) === String(leadId));
+      if (!lead || lead.assignedTo !== owner) return response.status(409).json({ ok: false, error: "The claimed lead could not be confirmed." });
+      const confirmation = await notifyClaimingMember(workspace, lead, owner);
+      recordNotificationDelivery(lead, [confirmation], "Claim confirmation sent");
+      await saveWorkspace(workspace);
+      return response.status(200).json({ ok: true, confirmation });
+    }
     const result = claimLead(workspace, leadId, owner);
 
     if (!result.ok) {
@@ -31,6 +39,10 @@ module.exports = async function handler(request, response) {
     }
 
     await saveWorkspace(workspace);
+    if (body.skipConfirmation) {
+      response.status(200).json({ ok: true, lead: result.lead, confirmationPending: true });
+      return;
+    }
     const confirmation = await notifyClaimingMember(workspace, result.lead, owner);
     recordNotificationDelivery(result.lead, [confirmation], "Claim confirmation sent");
     result.lead.activity.unshift({
