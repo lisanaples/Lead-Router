@@ -3,6 +3,7 @@ const {
   getWorkspace,
   handleOptions,
   optionalEnv,
+  notifyFunnelCompletion,
   saveWorkspace,
 } = require("./_lead-router-lib");
 
@@ -166,11 +167,44 @@ function messageFor(lead, agent) {
         body: `I want to make sure the information I send remains useful to you.<br><br>Would you still like occasional listings and real estate updates, or would you prefer that I pause for now? Either choice is completely fine.<br><br>Just reply and let me know what works best for you.`,
       },
     ],
+    oldLeadReengagement: [
+      {
+        subject: "Are you still considering a move?",
+        body: `You previously requested real estate information, and I wanted to reconnect in case a move is still on your mind.<br><br>Your plans may have changed since we last spoke, so there is no pressure. Are you still considering buying or selling, either now or later?`,
+      },
+      {
+        subject: "Would a fresh home search be helpful?",
+        body: `The market and available homes may have changed since your earlier inquiry.<br><br>If you are still interested, I can create a fresh search based on your current preferred areas, price range, and must-have features.<br><br>Would updated options be helpful?`,
+      },
+      {
+        subject: "Has your real estate timeline changed?",
+        body: `I wanted to check whether your timing or real estate goals have changed.<br><br>Whether you are ready soon, planning for later, or simply want an updated opinion, I’m happy to help you understand your options.<br><br>What would be most useful right now?`,
+      },
+      {
+        subject: "Should I keep you updated?",
+        body: `I’m making one final check-in so I only send information that is useful to you.<br><br>Would you like occasional real estate updates, or would you prefer that I close the loop for now? Either answer is completely fine.<br><br>Just reply and let me know what works best.`,
+      },
+    ],
   };
   const list = sequences[lead.funnel] || [];
   const step = Number(lead.funnelStep || 0);
-  const message = list[lead.funnel === "longTermNurture" ? step % list.length : step];
+  const messageIndex = lead.funnel === "longTermNurture" ? step % list.length : step;
+  let message = list[messageIndex];
   if (!message) return null;
+  const custom = agent.funnelTemplates?.[lead.funnel]?.[messageIndex];
+  if (custom?.subject || custom?.body) {
+    const replaceTokens = (value) => String(value || "")
+      .replaceAll("[property or area]", area)
+      .replaceAll("[property]", property)
+      .replaceAll("[first name]", name)
+      .replaceAll("[mobile]", agent.phone || "");
+    message = {
+      subject: replaceTokens(custom.subject || message.subject),
+      body: custom.body
+        ? escapeHtml(replaceTokens(custom.body)).replaceAll("\n", "<br>")
+        : message.body,
+    };
+  }
   return {
     ...message,
     html: `<p>Hi ${escapeHtml(name)},</p><p style="line-height:1.65;">${message.body}</p>${signatureHtml(agent)}<p style="margin-top:28px;font-size:11px;color:#68777d;">You are receiving this because you requested real estate information. <a href="${escapeHtml(unsubscribeUrl(lead))}">Unsubscribe</a></p>`,
@@ -198,7 +232,7 @@ async function sendFunnelEmail(lead, agent, message) {
 }
 
 function eligible(lead, now) {
-  if (!lead || !["newNoResponse", "engaged", "longTermNurture"].includes(lead.funnel)) return false;
+  if (!lead || !["newNoResponse", "engaged", "longTermNurture", "oldLeadReengagement"].includes(lead.funnel)) return false;
   if (lead.funnelPaused || lead.emailOptOut || BLOCKED_STATUSES.has(lead.status)) return false;
   if (!lead.email || !lead.assignedTo || !lead.nextAutomatedEmailAt) return false;
   return new Date(lead.nextAutomatedEmailAt).getTime() <= now.getTime();
@@ -218,20 +252,31 @@ function recordSuccess(lead, message, result, now) {
     lead.funnelStartedAt = now.toISOString();
     lead.nextAutomatedEmailAt = addDays(now, 28);
     lead.activity.unshift({ at: now.toISOString(), text: "No response after four emails. Automatically moved to Long-Term Nurture." });
+    return { completed: true, funnel: "New Lead — No Response", next: "Moved to Long-Term Nurture" };
   } else if (lead.funnel === "engaged" && step >= 2) {
     lead.funnelStep = 3;
     lead.funnelPaused = true;
     lead.nextAutomatedEmailAt = "";
     lead.activity.unshift({ at: now.toISOString(), text: "Engaged sequence completed and paused for personal follow-up." });
+    return { completed: true, funnel: "Engaged Lead", next: "Paused for personal follow-up" };
+  } else if (lead.funnel === "oldLeadReengagement" && step >= 3) {
+    lead.funnelStep = 4;
+    lead.funnelPaused = true;
+    lead.nextAutomatedEmailAt = "";
+    lead.activity.unshift({ at: now.toISOString(), text: "Old lead re-engagement sequence completed and paused for personal follow-up." });
+    return { completed: true, funnel: "Old Lead Re-engagement", next: "Paused for personal follow-up" };
   } else {
     lead.funnelStep = step + 1;
     const waitDays = lead.funnel === "newNoResponse"
       ? [3, 4, 5][step] || 5
       : lead.funnel === "engaged"
       ? [4, 7][step] || 7
+      : lead.funnel === "oldLeadReengagement"
+      ? [7, 10, 12][step] || 12
       : 28;
     lead.nextAutomatedEmailAt = addDays(now, waitDays);
   }
+  return { completed: false };
 }
 
 module.exports = async function handler(request, response) {
@@ -259,7 +304,15 @@ module.exports = async function handler(request, response) {
     }
     try {
       const providerResult = await sendFunnelEmail(lead, agent, message);
-      recordSuccess(lead, message, providerResult, now);
+      const completion = recordSuccess(lead, message, providerResult, now);
+      if (completion.completed) {
+        lead.funnelCompletedAt = now.toISOString();
+        lead.funnelCompletionLabel = completion.funnel;
+        lead.funnelCompletionNext = completion.next;
+        lead.funnelCompletionAcknowledged = false;
+        const notice = await notifyFunnelCompletion(workspace, lead, agent, completion);
+        lead.automationHistory.unshift({ at: now.toISOString(), text: `Sequence completion notice: ${notice.email ? "email sent" : "email unavailable"}; ${notice.push ? "push sent" : "push unavailable"}.` });
+      }
       results.push({ leadId: lead.id, sent: true, subject: message.subject });
     } catch (error) {
       lead.automationHistory = Array.isArray(lead.automationHistory) ? lead.automationHistory : [];
