@@ -646,6 +646,63 @@ async function notifyClaimingMember(workspace, lead, owner) {
   return result;
 }
 
+async function notifyFunnelCompletion(workspace, lead, member, completion = {}) {
+  const result = { member: member?.name || lead.assignedTo, email: false, push: false };
+  const apiKey = optionalEnv("RESEND_API_KEY");
+  const from = optionalEnv("EMAIL_FROM");
+  if (apiKey && from && member?.email) {
+    try {
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from,
+          to: member.email,
+          subject: `Funnel complete: ${lead.name}`,
+          text: `${completion.funnel || "Email funnel"} has finished for ${lead.name}. ${completion.next || "Review the lead and choose the next step."}\n\nOpen Lead Relay: ${appUrl()}`,
+          html: `<h2>Email funnel complete</h2><p><strong>${emailEscape(completion.funnel || "Email funnel")}</strong> has finished for <strong>${emailEscape(lead.name)}</strong>.</p><p>${emailEscape(completion.next || "Review the lead and choose the next step.")}</p><p><a href="${appUrl()}">Open Lead Relay and review this lead</a></p>`,
+        }),
+      });
+      result.email = emailResponse.ok;
+      if (!emailResponse.ok) result.emailError = await emailResponse.text();
+    } catch (error) {
+      result.emailError = error.message;
+    }
+  } else {
+    result.emailSkipped = "Email is not configured.";
+  }
+  try {
+    const publicKey = optionalEnv("VAPID_PUBLIC_KEY");
+    const privateKey = optionalEnv("VAPID_PRIVATE_KEY");
+    const subject = optionalEnv("VAPID_SUBJECT") || "mailto:lead-router@example.com";
+    const subscriptions = workspace.pushSubscriptions?.[member.name] || [];
+    if (!publicKey || !privateKey || !subscriptions.length) {
+      result.pushSkipped = "Push is not configured for this member.";
+      return result;
+    }
+    const webPush = require("web-push");
+    webPush.setVapidDetails(subject, publicKey, privateKey);
+    const active = [];
+    for (const subscription of subscriptions) {
+      try {
+        await webPush.sendNotification(subscription, JSON.stringify({
+          title: "Lead funnel complete",
+          body: `${lead.name}: ${completion.funnel || "email sequence"} finished. Review the next step.`,
+          url: appUrl(),
+        }));
+        active.push(subscription);
+        result.push = true;
+      } catch (error) {
+        if (![404, 410].includes(Number(error.statusCode))) active.push(subscription);
+      }
+    }
+    workspace.pushSubscriptions[member.name] = active;
+  } catch (error) {
+    result.pushError = error.message;
+  }
+  return result;
+}
+
 async function notifyActiveTeam(workspace, lead, options = {}) {
   const noticeLabel = String(options.noticeLabel || "").trim();
   const results = [];
@@ -721,6 +778,7 @@ module.exports = {
   routeRepeatLead,
   notifyActiveTeam,
   notifyClaimingMember,
+  notifyFunnelCompletion,
   recordNotificationDelivery,
   optionalEnv,
   parseBody,
