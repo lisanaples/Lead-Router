@@ -88,6 +88,7 @@ const FUNNELS = {
   newNoResponse: { label: "New lead — no response", delayDays: 2 },
   engaged: { label: "Engaged lead", delayDays: 3 },
   longTermNurture: { label: "Long-term nurture", delayDays: 28 },
+  oldLeadReengagement: { label: "Old lead re-engagement", delayDays: 1 },
 };
 
 const FUNNEL_EMAIL_PREVIEWS = {
@@ -126,6 +127,17 @@ const FUNNEL_EMAIL_PREVIEWS = {
       { subject: "Would you still like real estate updates?", body: "I want to make sure the information I send remains useful to you.\n\nWould you still like occasional listings and real estate updates, or would you prefer that I pause for now? Either choice is completely fine.\n\nJust reply and let me know what works best for you." },
     ],
     after: "The eight-email series repeats every 28 days until the funnel is paused or stopped.",
+  },
+  oldLeadReengagement: {
+    label: "Old lead re-engagement",
+    timing: ["1 day after enrollment", "7 days after email 1", "10 days after email 2", "12 days after email 3"],
+    emails: [
+      { subject: "Are you still considering a move?", body: "You previously requested real estate information, and I wanted to reconnect in case a move is still on your mind.\n\nYour plans may have changed since we last spoke, so there is no pressure. Are you still considering buying or selling, either now or later?" },
+      { subject: "Would a fresh home search be helpful?", body: "The market and available homes may have changed since your earlier inquiry.\n\nIf you are still interested, I can create a fresh search based on your current preferred areas, price range, and must-have features.\n\nWould updated options be helpful?" },
+      { subject: "Has your real estate timeline changed?", body: "I wanted to check whether your timing or real estate goals have changed.\n\nWhether you are ready soon, planning for later, or simply want an updated opinion, I’m happy to help you understand your options.\n\nWhat would be most useful right now?" },
+      { subject: "Should I keep you updated?", body: "I’m making one final check-in so I only send information that is useful to you.\n\nWould you like occasional real estate updates, or would you prefer that I close the loop for now? Either answer is completely fine.\n\nJust reply and let me know what works best." },
+    ],
+    after: "After the fourth email, the sequence pauses and the assigned agent is notified to choose the next step.",
   },
 };
 
@@ -1266,6 +1278,9 @@ function renderMetrics() {
 
 function renderDashboard() {
   const scope = visibleLeads();
+  const completionAlerts = scope
+    .filter((lead) => lead.funnelCompletedAt && !lead.funnelCompletionAcknowledged && (canManageAll() || lead.assignedTo === myOwner))
+    .sort((a, b) => new Date(b.funnelCompletedAt) - new Date(a.funnelCompletedAt));
   const unclaimed = scope.filter(isNewUnclaimedLead).sort(sortHotToCold);
   const claimed = scope.filter((lead) => !["new", "closed", "converted", "lost", "doNotContact", "archived"].includes(lead.status)).sort(sortHotToCold);
   const recentCutoff = Date.now() - (7 * 24 * 60 * 60 * 1000);
@@ -1275,6 +1290,16 @@ function renderDashboard() {
   document.querySelector("#unclaimedCount").textContent = unclaimed.length;
   document.querySelector("#claimedCount").textContent = claimed.length;
   document.querySelector("#recentLeadCount").textContent = recent.length;
+  document.querySelector("#funnelCompletionAlerts").innerHTML = completionAlerts.length ? `
+    <article class="panel funnel-completion-panel">
+      <div class="panel-header"><div><span class="eyebrow">Action needed</span><h2>Email sequences completed</h2><p>Review these leads and choose the next step.</p></div><span class="count-pill">${completionAlerts.length}</span></div>
+      <div class="funnel-completion-list">
+        ${completionAlerts.map((lead) => `<div class="funnel-completion-row">
+          <div><strong>${escapeHtml(lead.name)}</strong><span>${escapeHtml(lead.funnelCompletionLabel || "Email funnel")} · ${escapeHtml(lead.funnelCompletionNext || "Review next step")}</span></div>
+          <div class="setup-actions"><button class="primary-button small-button" type="button" data-edit-lead="${lead.id}">Review lead</button><button class="ghost-button small-button" type="button" data-ack-funnel="${lead.id}">Mark reviewed</button></div>
+        </div>`).join("")}
+      </div>
+    </article>` : "";
   const dashboardList = (items, view, emptyText) => items.length
     ? [
       ...items.slice(0, 20).map((lead) => leadCard(lead, true)),
@@ -1289,6 +1314,16 @@ function renderDashboard() {
       recent.length > 20 ? `<button class="dashboard-view-all ghost-button" type="button" data-view="inbox" data-inbox-view-link="active">View all active leads</button>` : "",
     ].join("")
     : emptyState("No leads received in the last 7 days.");
+}
+
+function acknowledgeFunnelCompletion(leadId) {
+  const lead = leads.find((entry) => String(entry.id) === String(leadId));
+  if (!lead) return;
+  lead.funnelCompletionAcknowledged = true;
+  addActivity(lead, `${lead.funnelCompletionLabel || "Email funnel"} completion reviewed by ${myOwner || "team member"}.`);
+  saveAndSync();
+  renderDashboard();
+  showToast("Funnel completion marked reviewed.", "success");
 }
 
 function sortNewest(a, b) {
@@ -1769,20 +1804,59 @@ function renderFunnelEmailPreviews() {
       ${member.officePhone ? `<span>Office: ${escapeHtml(member.officePhone)}</span>` : ""}
       ${member.email ? `<span>${escapeHtml(member.email)}</span>` : ""}</div>
     </div>` : `<p class="form-helper">Sign in with a connected team account to preview your personal signature.</p>`;
-  container.innerHTML = Object.values(FUNNEL_EMAIL_PREVIEWS).map((funnel, funnelIndex) => `
+  container.innerHTML = Object.entries(FUNNEL_EMAIL_PREVIEWS).map(([funnelKey, funnel], funnelIndex) => `
     <details class="funnel-preview-group" ${funnelIndex === 0 ? "open" : ""}>
       <summary>${escapeHtml(funnel.label)} <span>${funnel.emails.length} emails</span></summary>
       <div class="funnel-preview-sequence">
-        ${funnel.emails.map((email, index) => `
+        ${funnel.emails.map((email, index) => {
+          const saved = member?.funnelTemplates?.[funnelKey]?.[index] || {};
+          const subject = saved.subject || email.subject;
+          const body = saved.body || email.body;
+          return `
           <article class="funnel-email-preview">
             <div class="funnel-email-preview-heading"><strong>Email ${index + 1}</strong><span>${escapeHtml(funnel.timing[index] || "")}</span></div>
-            <p><strong>Subject:</strong> ${escapeHtml(email.subject)}</p>
-            <div class="funnel-email-body">${escapeHtml(email.body).replaceAll("\n", "<br>")}</div>
+            <label>Subject
+              <input type="text" data-funnel-subject="${escapeAttr(funnelKey)}" data-step="${index}" value="${escapeAttr(subject)}" ${member ? "" : "disabled"} />
+            </label>
+            <label>Message
+              <textarea data-funnel-body="${escapeAttr(funnelKey)}" data-step="${index}" ${member ? "" : "disabled"}>${escapeHtml(body)}</textarea>
+            </label>
             ${signature}
-          </article>`).join("")}
+          </article>`;
+        }).join("")}
         <p class="funnel-preview-after"><strong>What happens next:</strong> ${escapeHtml(funnel.after)}</p>
       </div>
     </details>`).join("");
+}
+
+function saveFunnelTemplates(event) {
+  event.preventDefault();
+  const member = teamMemberForEmail();
+  if (!member) {
+    showToast("Sign in with your team account before editing funnel emails.", "error");
+    return;
+  }
+  const templates = {};
+  Object.keys(FUNNEL_EMAIL_PREVIEWS).forEach((funnelKey) => {
+    templates[funnelKey] = FUNNEL_EMAIL_PREVIEWS[funnelKey].emails.map((fallback, index) => ({
+      subject: String(document.querySelector(`[data-funnel-subject="${funnelKey}"][data-step="${index}"]`)?.value || fallback.subject).trim(),
+      body: String(document.querySelector(`[data-funnel-body="${funnelKey}"][data-step="${index}"]`)?.value || fallback.body).trim(),
+    }));
+  });
+  member.funnelTemplates = templates;
+  saveAndSync();
+  renderFunnelEmailPreviews();
+  showToast("Your personal funnel emails were saved.", "success");
+}
+
+function resetFunnelTemplates() {
+  const member = teamMemberForEmail();
+  if (!member) return;
+  if (!window.confirm("Restore all of your funnel emails to the approved defaults?")) return;
+  member.funnelTemplates = {};
+  saveAndSync();
+  renderFunnelEmailPreviews();
+  showToast("Your funnel emails were restored to the approved defaults.", "success");
 }
 
 function renderMySignature() {
@@ -2430,12 +2504,16 @@ async function claimLead(leadId, memberId) {
   try {
     const result = await appApiRequest("/api/claim-lead", {
       method: "POST",
-      body: JSON.stringify({ leadId: lead.id, owner: member.name }),
+      body: JSON.stringify({ leadId: lead.id, owner: member.name, skipConfirmation: true }),
     });
     if (result.lead) Object.assign(lead, result.lead);
     saveAll();
     renderAll();
-    showToast(`Claim successful — ${lead.name} is now assigned to ${member.name}.${claimConfirmationSummary(result.confirmation)}`, "success");
+    showToast(`Claimed ✓ ${lead.name} is now in My Leads.`, "success");
+    void appApiRequest("/api/claim-lead", {
+      method: "POST",
+      body: JSON.stringify({ leadId: lead.id, owner: member.name, confirmationOnly: true }),
+    }).catch(() => null);
   } catch (error) {
     lead.status = previousStatus;
     lead.assignedTo = previousOwner;
@@ -2479,7 +2557,7 @@ async function claimSelectedLeads() {
   try {
     const result = await appApiRequest("/api/claim-leads", {
       method: "POST",
-      body: JSON.stringify({ leadIds: eligible.map((lead) => lead.id), owner: member.name }),
+      body: JSON.stringify({ leadIds: eligible.map((lead) => lead.id), owner: member.name, skipConfirmation: true }),
     });
     (result.claimed || []).forEach((savedLead) => {
       const localLead = leads.find((lead) => String(lead.id) === String(savedLead.id));
@@ -2496,6 +2574,10 @@ async function claimSelectedLeads() {
     const claimedCount = (result.claimed || []).length;
     const failedCount = (result.failed || []).length;
     showToast(`${claimedCount} lead${claimedCount === 1 ? "" : "s"} successfully claimed and moved to My Leads${failedCount ? `; ${failedCount} could not be claimed` : ""}.`, failedCount ? "error" : "success");
+    if (claimedCount) void appApiRequest("/api/claim-leads", {
+      method: "POST",
+      body: JSON.stringify({ leadIds: (result.claimed || []).map((lead) => lead.id), owner: member.name, confirmationOnly: true }),
+    }).catch(() => null);
   } catch (error) {
     eligible.forEach((lead) => Object.assign(lead, snapshots.get(String(lead.id))));
     showToast(`Batch claim failed: ${error.message}`, "error");
@@ -2651,6 +2733,7 @@ function saveTeamMember(form, options = {}) {
     signatureTitle: String(data.get("signatureTitle") || "").trim(),
     signatureCompany: String(data.get("signatureCompany") || "").trim(),
     photoUrl: String(data.get("photoUrl") || "").trim(),
+    funnelTemplates: existing?.funnelTemplates || {},
     claims: existing?.claims || 0,
   };
   if (existing) Object.assign(existing, member);
@@ -3576,6 +3659,12 @@ document.addEventListener("click", (event) => {
   const editLead = event.target.closest("[data-edit-lead]");
   if (editLead) openLeadDialog(leads.find((lead) => lead.id === Number(editLead.dataset.editLead)));
 
+  const acknowledgeFunnel = event.target.closest("[data-ack-funnel]");
+  if (acknowledgeFunnel) {
+    acknowledgeFunnelCompletion(acknowledgeFunnel.dataset.ackFunnel);
+    return;
+  }
+
   const openLead = event.target.closest("[data-open-lead]");
   if (openLead && !event.target.closest("button, a, input, select, textarea")) {
     openLeadDialog(leads.find((lead) => lead.id === Number(openLead.dataset.openLead)));
@@ -3811,6 +3900,8 @@ document.querySelector("#funnelAutomationEnabled").addEventListener("change", (e
 });
 document.querySelector("#mySignatureForm").addEventListener("submit", saveMySignature);
 document.querySelector("#mySignatureForm").addEventListener("input", renderMySignaturePreview);
+document.querySelector("#funnelTemplateForm").addEventListener("submit", saveFunnelTemplates);
+document.querySelector("#resetFunnelTemplates").addEventListener("click", resetFunnelTemplates);
 
 const authCallback = processAuthCallback();
 renderAll();
