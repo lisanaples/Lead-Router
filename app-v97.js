@@ -1576,11 +1576,13 @@ function renderHotTasks() {
 
 function renderMyLeads() {
   const mine = ownerLeads(myOwner);
-  const newOrClaimed = mine.filter((lead) => ["new", "claimed"].includes(lead.status));
-  const attempted = mine.filter((lead) => ["attempted", "noContact"].includes(lead.status));
-  const contacted = mine.filter((lead) => lead.status === "contacted");
-  const appointment = mine.filter((lead) => ["appointment", "consultation"].includes(lead.status));
-  const nurture = mine.filter((lead) => lead.status === "nurture" || lead.urgency === "Nurture");
+  const isNurture = (lead) => lead.status === "nurture" || lead.urgency === "Nurture";
+  const nurture = mine.filter(isNurture);
+  const active = mine.filter((lead) => !isNurture(lead));
+  const newOrClaimed = active.filter((lead) => ["new", "claimed"].includes(lead.status));
+  const attempted = active.filter((lead) => ["attempted", "noContact"].includes(lead.status));
+  const contacted = active.filter((lead) => lead.status === "contacted");
+  const appointment = active.filter((lead) => ["appointment", "consultation"].includes(lead.status));
 
   renderLeadBucket("myDueLeads", "myDueCount", newOrClaimed, "No new or claimed leads.");
   renderLeadBucket("myNewLeads", "myNewCount", attempted, "No attempted leads.");
