@@ -200,14 +200,20 @@ function extractProspectPhone(text, lines) {
 }
 
 function parseLeadEmail(text = "") {
-  const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-  const email = extractProspectEmail(text, lines);
-  const phone = extractProspectPhone(text, lines);
   const source = /facebook ads campaign/i.test(text) ? "Facebook" : /zillow/i.test(text) ? "Zillow" : /realtor\.com/i.test(text) ? "Realtor.com" : /homes\.com/i.test(text) ? "Homes.com" : /reminder\s*media/i.test(text) ? "Reminder Media" : /homesale/i.test(text) ? "HomeSale.com" : "Website";
+  const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const portal = ["Zillow", "Homes.com"].includes(source);
+  const bodyLines = lines.filter((line) => !/^(subject|from|to|reply-to|cc|bcc|date|sent)\s*:/i.test(line));
+  const heading = bodyLines.findIndex((line) => /^(prospect information|contact details|contact information)\s*:?$/i.test(plainLeadLine(line)));
+  const contactLines = portal && heading >= 0 ? bodyLines.slice(heading + 1) : portal ? bodyLines : lines;
+  const contactText = contactLines.join("\n");
+  const email = extractProspectEmail(portal ? "" : text, contactLines);
+  const phone = extractProspectPhone(portal ? "" : text, contactLines);
+  const labeledName = portal ? lineValueAfterLabel(contactLines, ["prospect name", "lead name", "contact name", "name"]) : "";
   return {
     source,
     type: /sell|seller|valuation|home value/i.test(text) ? "Seller" : "Buyer",
-    name: extractLeadName(lines),
+    name: formatContactName(labeledName) || extractLeadName(portal ? bodyLines : lines),
     phone,
     email,
     property: extractPropertyArea(text, lines),
@@ -264,16 +270,27 @@ function normalizedPhone(value) {
   return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
 
+function normalizedMatchName(value) {
+  const name = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return /^(?:new lead|new buyer|new seller|unknown|unnamed|n\/a|email address)$/.test(name) ? "" : name;
+}
+
+function contactMatchCount(existing, incoming) {
+  const name = normalizedMatchName(incoming.name);
+  const email = normalizedEmail(incoming.email);
+  const phone = normalizedPhone(incoming.phone);
+  return [
+    Boolean(name && normalizedMatchName(existing.name) === name),
+    Boolean(email && normalizedEmail(existing.email) === email),
+    phone.length === 10 && normalizedPhone(existing.phone) === phone,
+  ].filter(Boolean).length;
+}
+
 function findPreviousOwnedLead(workspace, lead) {
-  const email = normalizedEmail(lead.email);
-  const phone = normalizedPhone(lead.phone);
-  const matches = (workspace.leads || []).filter((entry) => {
-    if (String(entry.id) === String(lead.id)) return false;
-    const emailMatches = email && normalizedEmail(entry.email) === email;
-    const phoneMatches = phone.length >= 10 && normalizedPhone(entry.phone) === phone;
-    return emailMatches || phoneMatches;
-  });
-  if (matches.length > 1 || matches.some((entry) => leadContactsConflict(entry, lead))) {
+  const candidates = (workspace.leads || []).filter((entry) => String(entry.id) !== String(lead.id));
+  const matches = candidates.filter((entry) => contactMatchCount(entry, lead) >= 2);
+  if (matches.length > 1 || matches.some((entry) => leadPhonesConflict(entry, lead))
+      || (!matches.length && candidates.some((entry) => contactMatchCount(entry, lead) === 1))) {
     lead.activity.unshift({
       at: new Date().toISOString(),
       text: "Possible repeat inquiry: matching records are ambiguous or contact details conflict. Saved separately for review.",
@@ -283,11 +300,9 @@ function findPreviousOwnedLead(workspace, lead) {
   return matches[0]?.assignedTo ? matches[0] : null;
 }
 
-function leadContactsConflict(existing, incoming) {
+function leadPhonesConflict(existing, incoming) {
   const phones = [existing.phone, incoming.phone].map(normalizedPhone);
-  const emails = [existing.email, incoming.email].map(normalizedEmail);
-  return (phones.every((phone) => phone.length >= 10) && phones[0] !== phones[1])
-    || (emails.every(Boolean) && emails[0] !== emails[1]);
+  return phones.every((phone) => phone.length === 10) && phones[0] !== phones[1];
 }
 
 function routeRepeatLead(workspace, lead) {
@@ -318,7 +333,7 @@ function routeRepeatLead(workspace, lead) {
   previous.activity = Array.isArray(previous.activity) ? previous.activity : [];
   previous.activity.unshift({
     at: new Date().toISOString(),
-    text: `Repeat inquiry matched by email or phone. Existing lead reopened and notification routed only to ${previous.assignedTo}.`,
+    text: `Repeat inquiry matched on at least two contact fields. Existing lead reopened and notification routed only to ${previous.assignedTo}.`,
   });
   return previous;
 }

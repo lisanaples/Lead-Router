@@ -41,7 +41,8 @@ module.exports = async function handler(request, response) {
       const sameMessage = String(entry.message || "").trim() && String(entry.message || "").trim() === String(lead.message || "").trim();
       const conflictingPhone = entry.phone && lead.phone && !samePhone;
       const conflictingEmail = entry.email && lead.email && !sameEmail;
-      return !conflictingPhone && !conflictingEmail && (sameMessage || ((sameEmail || samePhone || sameName) && sameProperty));
+      const contactMatches = [sameEmail, samePhone, sameName].filter(Boolean).length;
+      return !conflictingPhone && !conflictingEmail && (sameMessage || (contactMatches >= 2 && sameProperty));
     });
     if (recentDuplicate) {
       response.status(200).json({ ok: true, leadId: recentDuplicate.id, lead: recentDuplicate, duplicateSubmission: true, repeatLead: Boolean(recentDuplicate.isRepeat), notifications: [] });
