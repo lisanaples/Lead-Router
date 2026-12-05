@@ -187,8 +187,9 @@ function extractProspectEmail(text, lines) {
   const labeled = lineValueAfterLabel(lines, ["email address", "email"]);
   const labeledEmail = String(labeled || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   if (labeledEmail) return labeledEmail;
-  const addresses = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
-  return addresses.find((address) => !/^(clientsuccess|notifications?|noreply|no-reply|support|unsubscribe)@/i.test(address)) || addresses[0] || "";
+  const body = text.replace(/^\s*(?:from|to|reply-to|cc|bcc|subject|date)\s*:.*$/gim, "");
+  const addresses = body.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+  return addresses.find((address) => !/^(clientsuccess|notifications?|noreply|no-reply|support|unsubscribe)@/i.test(address)) || "";
 }
 
 function extractProspectPhone(text, lines) {
@@ -266,12 +267,27 @@ function normalizedPhone(value) {
 function findPreviousOwnedLead(workspace, lead) {
   const email = normalizedEmail(lead.email);
   const phone = normalizedPhone(lead.phone);
-  return (workspace.leads || []).find((entry) => {
-    if (!entry.assignedTo || String(entry.id) === String(lead.id)) return false;
+  const matches = (workspace.leads || []).filter((entry) => {
+    if (String(entry.id) === String(lead.id)) return false;
     const emailMatches = email && normalizedEmail(entry.email) === email;
     const phoneMatches = phone.length >= 10 && normalizedPhone(entry.phone) === phone;
     return emailMatches || phoneMatches;
-  }) || null;
+  });
+  if (matches.length > 1 || matches.some((entry) => leadContactsConflict(entry, lead))) {
+    lead.activity.unshift({
+      at: new Date().toISOString(),
+      text: "Possible repeat inquiry: matching records are ambiguous or contact details conflict. Saved separately for review.",
+    });
+    return null;
+  }
+  return matches[0]?.assignedTo ? matches[0] : null;
+}
+
+function leadContactsConflict(existing, incoming) {
+  const phones = [existing.phone, incoming.phone].map(normalizedPhone);
+  const emails = [existing.email, incoming.email].map(normalizedEmail);
+  return (phones.every((phone) => phone.length >= 10) && phones[0] !== phones[1])
+    || (emails.every(Boolean) && emails[0] !== emails[1]);
 }
 
 function routeRepeatLead(workspace, lead) {
@@ -281,6 +297,7 @@ function routeRepeatLead(workspace, lead) {
   previous.repeatInquiries = Array.isArray(previous.repeatInquiries) ? previous.repeatInquiries : [];
   previous.repeatInquiries.unshift({
     at: now,
+    name: lead.name,
     source: lead.source,
     type: lead.type,
     property: lead.property,
@@ -298,14 +315,6 @@ function routeRepeatLead(workspace, lead) {
   previous.status = "claimed";
   previous.claimedAt = previous.claimedAt || dateKey();
   previous.updatedAt = now;
-  if (lead.source) previous.source = lead.source;
-  if (lead.type) previous.type = lead.type;
-  if (lead.property) previous.property = lead.property;
-  if (lead.price) previous.price = lead.price;
-  if (lead.urgency) previous.urgency = lead.urgency;
-  if (lead.phone) previous.phone = lead.phone;
-  if (lead.email) previous.email = lead.email;
-  if (lead.message) previous.message = lead.message;
   previous.activity = Array.isArray(previous.activity) ? previous.activity : [];
   previous.activity.unshift({
     at: new Date().toISOString(),

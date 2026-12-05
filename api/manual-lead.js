@@ -39,7 +39,9 @@ module.exports = async function handler(request, response) {
         && String(entry.name || "").trim().toLowerCase() === normalizedName;
       const sameProperty = String(entry.property || "").trim().toLowerCase() === String(lead.property || "").trim().toLowerCase();
       const sameMessage = String(entry.message || "").trim() && String(entry.message || "").trim() === String(lead.message || "").trim();
-      return sameMessage || ((sameEmail || samePhone || sameName) && sameProperty);
+      const conflictingPhone = entry.phone && lead.phone && !samePhone;
+      const conflictingEmail = entry.email && lead.email && !sameEmail;
+      return !conflictingPhone && !conflictingEmail && (sameMessage || ((sameEmail || samePhone || sameName) && sameProperty));
     });
     if (recentDuplicate) {
       response.status(200).json({ ok: true, leadId: recentDuplicate.id, lead: recentDuplicate, duplicateSubmission: true, repeatLead: Boolean(recentDuplicate.isRepeat), notifications: [] });
@@ -52,7 +54,8 @@ module.exports = async function handler(request, response) {
       text: previousLead ? "Repeat inquiry added to this existing lead from pasted email inside Lead Relay." : "Lead created from pasted email inside Lead Relay.",
     });
     if (!previousLead) workspace.leads.unshift(lead);
-    const notifications = await notifyActiveTeam(workspace, savedLead);
+    const notificationLead = previousLead ? { ...lead, id: savedLead.id, assignedTo: savedLead.assignedTo, isRepeat: true } : lead;
+    const notifications = await notifyActiveTeam(workspace, notificationLead);
     recordNotificationDelivery(savedLead, notifications, "Initial lead notification");
     savedLead.activity.unshift({
       at: new Date().toISOString(),

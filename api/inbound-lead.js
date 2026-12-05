@@ -51,7 +51,8 @@ module.exports = async function handler(request, response) {
     const previousLead = routeRepeatLead(workspace, lead);
     const savedLead = previousLead || lead;
     if (!previousLead) workspace.leads.unshift(lead);
-    const notifications = await notifyActiveTeam(workspace, savedLead);
+    const notificationLead = previousLead ? { ...lead, id: savedLead.id, assignedTo: savedLead.assignedTo, isRepeat: true } : lead;
+    const notifications = await notifyActiveTeam(workspace, notificationLead);
     recordNotificationDelivery(savedLead, notifications, "Automatic lead notification");
     savedLead.activity.unshift({
       at: new Date().toISOString(),
