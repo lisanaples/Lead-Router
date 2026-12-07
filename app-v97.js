@@ -1837,8 +1837,9 @@ function renderFunnelEmailPreviews() {
     <div class="funnel-preview-signature">
       ${member.photoUrl ? `<img src="${escapeAttr(member.photoUrl)}" alt="${escapeAttr(member.name)}" />` : ""}
       <div><strong>${escapeHtml(member.name)}</strong>
-      ${member.signatureTitle ? `<span>${escapeHtml(member.signatureTitle)}</span>` : ""}
-      ${member.signatureCompany ? `<span>${escapeHtml(member.signatureCompany)}</span>` : ""}
+      <span>Lisa Naples Team</span>
+      ${member.signatureTitle && member.signatureTitle.trim().toLowerCase() !== "lisa naples team" ? `<span>${escapeHtml(member.signatureTitle)}</span>` : ""}
+      ${member.signatureCompany && member.signatureCompany.trim().toLowerCase() !== "lisa naples team" ? `<span>${escapeHtml(member.signatureCompany)}</span>` : ""}
       ${member.phone ? `<span>Mobile: ${escapeHtml(member.phone)}</span>` : ""}
       ${member.officePhone ? `<span>Office: ${escapeHtml(member.officePhone)}</span>` : ""}
       ${member.email ? `<span>${escapeHtml(member.email)}</span>` : ""}</div>
@@ -1929,8 +1930,9 @@ function renderMySignaturePreview() {
     ${photoUrl ? `<img src="${escapeAttr(photoUrl)}" alt="${escapeAttr(previewName)}" />` : `<span class="signature-photo-placeholder">Photo</span>`}
     <div>
       <strong>${escapeHtml(previewName)}</strong>
-      ${title ? `<span>${escapeHtml(title)}</span>` : ""}
-      ${company ? `<span>${escapeHtml(company)}</span>` : ""}
+      <span>Lisa Naples Team</span>
+      ${title && title.toLowerCase() !== "lisa naples team" ? `<span>${escapeHtml(title)}</span>` : ""}
+      ${company && company.toLowerCase() !== "lisa naples team" ? `<span>${escapeHtml(company)}</span>` : ""}
       ${phone ? `<span>Mobile: ${escapeHtml(phone)}</span>` : ""}
       ${officePhone ? `<span>Office: ${escapeHtml(officePhone)}</span>` : ""}
       <span>${escapeHtml(member.email || signedInEmail())}</span>

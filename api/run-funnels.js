@@ -87,8 +87,9 @@ function signatureHtml(agent) {
       ${photo ? `<td style="padding-right:14px;vertical-align:top;"><img src="${escapeHtml(photo)}" width="72" height="72" alt="${escapeHtml(agent.name)}" style="width:72px;height:72px;object-fit:cover;border-radius:50%;"></td>` : ""}
       <td style="font-family:Arial,sans-serif;color:#193b4a;line-height:1.45;vertical-align:top;">
         <strong style="font-size:17px;">${escapeHtml(agent.name)}</strong><br>
-        ${agent.signatureTitle ? `${escapeHtml(agent.signatureTitle)}<br>` : ""}
-        ${agent.signatureCompany ? `${escapeHtml(agent.signatureCompany)}<br>` : ""}
+        Lisa Naples Team<br>
+        ${agent.signatureTitle && agent.signatureTitle.trim().toLowerCase() !== "lisa naples team" ? `${escapeHtml(agent.signatureTitle)}<br>` : ""}
+        ${agent.signatureCompany && agent.signatureCompany.trim().toLowerCase() !== "lisa naples team" ? `${escapeHtml(agent.signatureCompany)}<br>` : ""}
         ${agent.phone ? `Mobile: <a href="tel:${escapeHtml(agent.phone)}" style="color:#193b4a;">${escapeHtml(agent.phone)}</a><br>` : ""}
         ${agent.officePhone ? `Office: <a href="tel:${escapeHtml(agent.officePhone)}" style="color:#193b4a;">${escapeHtml(agent.officePhone)}</a><br>` : ""}
         ${agent.email ? `<a href="mailto:${escapeHtml(agent.email)}" style="color:#193b4a;">${escapeHtml(agent.email)}</a>` : ""}
