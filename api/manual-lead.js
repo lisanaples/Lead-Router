@@ -21,7 +21,7 @@ module.exports = async function handler(request, response) {
 
   try {
     const token = String(request.headers.authorization || "").replace(/^Bearer\s+/i, "");
-    await verifyUserToken(token);
+    const user = await verifyUserToken(token);
     const payload = parseBody(await readBody(request), request.headers["content-type"] || "");
     const workspace = await getWorkspace();
     workspace.leads = Array.isArray(workspace.leads) ? workspace.leads : [];
@@ -29,7 +29,13 @@ module.exports = async function handler(request, response) {
     workspace.settings = workspace.settings || {};
 
     const lead = leadFromPayload(payload);
+    const email = String(user.email || "").trim().toLowerCase();
+    const member = workspace.team.find((entry) => String(entry.email || "").trim().toLowerCase() === email && email);
+    const canNotifyTeam = email === "lisanaplesrealtor@gmail.com" || member?.accessRole === "Full access" || member?.status === "Admin only";
+    const personalLead = payload.personalLead === true || !canNotifyTeam;
+    if (personalLead && !member?.name) return response.status(403).json({ ok: false, error: "Sign in with your team email to add a lead." });
     const recentDuplicate = workspace.leads.find((entry) => {
+      if (personalLead && (entry.assignedTo !== member.name || entry.status === "archived")) return false;
       const age = Date.now() - Date.parse(entry.createdAt || 0);
       if (!Number.isFinite(age) || age < 0 || age > 15 * 60 * 1000) return false;
       const sameEmail = lead.email && String(entry.email || "").trim().toLowerCase() === String(lead.email).trim().toLowerCase();
@@ -47,6 +53,14 @@ module.exports = async function handler(request, response) {
     if (recentDuplicate) {
       response.status(200).json({ ok: true, leadId: recentDuplicate.id, lead: recentDuplicate, duplicateSubmission: true, repeatLead: Boolean(recentDuplicate.isRepeat), notifications: [] });
       return;
+    }
+    if (personalLead) {
+      lead.assignedTo = member.name;
+      lead.status = "claimed";
+      lead.claimedAt = new Date().toISOString().slice(0, 10);
+      workspace.leads.unshift(lead);
+      await saveWorkspace(workspace);
+      return response.status(200).json({ ok: true, leadId: lead.id, lead, personalLead, notifications: [] });
     }
     const previousLead = routeRepeatLead(workspace, lead);
     const savedLead = previousLead || lead;

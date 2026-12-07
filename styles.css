@@ -1970,6 +1970,18 @@ textarea {
   background: rgba(255, 239, 185, 0.52);
 }
 
+.follow-up-calendar { margin-bottom: 18px; }
+.follow-up-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.follow-up-day { display: flex; flex-direction: column; gap: 6px; padding: 9px; border: 1px solid #cbd6df; border-radius: 8px; min-height: 85px; }
+.follow-up-day[aria-current="date"] { background: #e8f3fb; border-color: #497892; }
+.follow-up-day button { width: 100%; text-align: left; overflow-wrap: anywhere; padding: 6px; }
+.follow-up-day button small { display: block; }
+.overdue-follow-ups { margin-top: 12px; }
+.overdue-follow-ups > div { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+@media (max-width: 900px) {
+  .follow-up-week { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}
+
 .funnel-completion-alerts:not(:empty) {
   margin-bottom: 18px;
 }

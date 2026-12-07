@@ -939,6 +939,10 @@ function applyAccountAccess() {
   document.querySelectorAll(".master-only").forEach((element) => {
     element.classList.toggle("hidden", !canManageAll());
   });
+  document.querySelector("#intakeInstructions").textContent = canManageAll()
+    ? "Paste the full email, review the details, then create and notify the team."
+    : "Paste the full email and review the details. The lead will be assigned to you.";
+  document.querySelector("#createParsedLeadButton").textContent = canManageAll() ? "Create and notify" : "Add to My Leads";
   if (!canManageAll() && ["team"].includes(activeView)) switchView("myLeads");
 }
 
@@ -1199,6 +1203,7 @@ function leadCard(lead, compact = false) {
         <div class="lead-badges">
           <span class="temperature-pill temperature-${temperature.toLowerCase()}">${escapeHtml(temperature)}</span>
           <span class="status-pill">${statusLabel(lead.status)}</span>
+          ${lead.funnel && lead.funnel !== "none" && FUNNELS[lead.funnel] ? `<span>${escapeHtml(FUNNELS[lead.funnel].label)}${lead.funnelPaused ? " · Paused" : ""}</span>` : ""}
           ${forewarnBadge(lead)}
         </div>
       </div>
@@ -1214,7 +1219,6 @@ function leadCard(lead, compact = false) {
           <span>${escapeHtml(lead.urgency)}</span>
           <span>${leadAge(lead.createdAt)}</span>
           <span>${assigned}</span>
-          ${lead.nextFollowUpDate ? `<span>Follow-up ${dateOnlyLabel(lead.nextFollowUpDate)}</span>` : ""}
         </div>
       `}
       <div class="lead-actions">
@@ -1276,8 +1280,41 @@ function renderMetrics() {
   ].join("");
 }
 
+let followUpWeekOffset = 0;
+
+function renderFollowUpCalendar(scope = visibleLeads()) {
+  const start = new Date();
+  start.setHours(12, 0, 0, 0);
+  const today = localCalendarDate(start);
+  start.setDate(start.getDate() - (start.getDay() + 6) % 7 + followUpWeekOffset * 7);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    return day;
+  });
+  const tasks = scope.filter((lead) => lead.nextFollowUpDate
+    && (canManageAll() || lead.assignedTo === myOwner)
+    && !["archived", "doNotContact", "closed", "lost", "converted"].includes(lead.status));
+  const taskButton = (lead) => `<button class="ghost-button" type="button" data-edit-lead="${escapeAttr(lead.id)}">${escapeHtml(lead.name)}${canManageAll() && lead.assignedTo ? `<small>${escapeHtml(lead.assignedTo)}</small>` : ""}</button>`;
+  const overdue = followUpWeekOffset === 0 ? tasks.filter((lead) => lead.nextFollowUpDate < today).sort((a, b) => a.nextFollowUpDate.localeCompare(b.nextFollowUpDate)) : [];
+  const shortDate = (day) => day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  document.querySelector("#followUpWeekLabel").textContent = `${shortDate(days[0])} – ${shortDate(days[6])}, ${days[6].getFullYear()}`;
+  document.querySelector("#followUpCalendar").innerHTML = `
+    <div class="follow-up-week">${days.map((day) => {
+      const key = localCalendarDate(day);
+      const due = tasks.filter((lead) => lead.nextFollowUpDate === key);
+      return `<div class="follow-up-day"${key === today ? ' aria-current="date"' : ""}><strong>${day.toLocaleDateString(undefined, { weekday: "short" })} ${shortDate(day)}</strong>${due.map(taskButton).join("") || "<small>No follow-ups</small>"}</div>`;
+    }).join("")}</div>
+    ${overdue.length ? `<details class="overdue-follow-ups"><summary>${overdue.length} overdue follow-up${overdue.length === 1 ? "" : "s"}</summary>${overdue.map((lead) => `<div><small>${escapeHtml(dateOnlyLabel(lead.nextFollowUpDate))}</small>${taskButton(lead)}</div>`).join("")}</details>` : ""}`;
+}
+
+function localCalendarDate(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((value) => String(value).padStart(2, "0")).join("-");
+}
+
 function renderDashboard() {
   const scope = visibleLeads();
+  renderFollowUpCalendar(scope);
   const completionAlerts = scope
     .filter((lead) => lead.funnelCompletedAt && !lead.funnelCompletionAcknowledged && (canManageAll() || lead.assignedTo === myOwner))
     .sort((a, b) => new Date(b.funnelCompletedAt) - new Date(a.funnelCompletedAt));
@@ -2205,6 +2242,12 @@ function updateReminderButton(lead) {
 function openLeadDialog(lead) {
   window.clearTimeout(leadFormAutoSaveTimer);
   fillLeadForm(lead);
+  const form = document.querySelector("#leadForm");
+  form.elements.assignedTo.disabled = !canManageAll();
+  if (!lead && !canManageAll()) {
+    form.elements.assignedTo.value = myOwner;
+    form.elements.status.value = "claimed";
+  }
   document.querySelector("#leadDialogTitle").textContent = lead ? "Edit Lead" : "Add Lead";
   document.querySelector("#archiveLeadButton").classList.toggle("hidden", !lead);
   document.querySelector("#archiveLeadButton").dataset.archiveLead = lead?.id || "";
@@ -2377,9 +2420,14 @@ function saveLead(form, options = {}) {
   const existing = leads.find((lead) => lead.id === existingId);
   const hasDraftContent = ["source", "name", "phone", "email", "property", "price", "message"].some((key) => String(data.get(key) || "").trim());
   if (!existing && !hasDraftContent) return null;
+  const personalOwner = !canManageAll() ? (existing ? existing.assignedTo : teamMemberForEmail()?.name) : "";
+  if (!canManageAll() && !existing && !personalOwner) {
+    if (options.toast || options.close) showToast("Sign in with your team email to add a lead.");
+    return null;
+  }
   const claimAssignment = normalizeClaimAssignment(
-    String(data.get("status") || existing?.status || "new"),
-    String(data.get("assignedTo") || "")
+    !existing && personalOwner && data.get("status") === "new" ? "claimed" : String(data.get("status") || existing?.status || "new"),
+    String(canManageAll() ? data.get("assignedTo") || "" : personalOwner || "")
   );
   let selectedFunnel = String(data.get("funnel") || "none");
   if (selectedFunnel === "newNoResponse" && ["contacted", "appointment", "consultation"].includes(claimAssignment.status)) {
@@ -2436,7 +2484,7 @@ function saveLead(form, options = {}) {
   } else {
     lead.activity = [{ at: new Date().toISOString(), text: `Lead received from ${lead.source}.` }];
     leads.unshift(lead);
-    if (options.broadcast) broadcastLead(lead);
+    if (options.broadcast && canManageAll()) broadcastLead(lead);
     form.elements.leadId.value = lead.id;
   }
   saveAndSync({ silent: options.silent !== false });
@@ -3125,7 +3173,7 @@ function setParsedLeadSubmitState(processing) {
   button.disabled = processing;
   button.classList.toggle("processing", processing);
   button.setAttribute("aria-busy", processing ? "true" : "false");
-  button.textContent = processing ? "Creating and notifying…" : "Create and notify";
+  button.textContent = processing ? "Saving lead…" : canManageAll() ? "Create and notify" : "Add to My Leads";
 }
 
 async function createParsedLeadAndNotify() {
@@ -3139,14 +3187,14 @@ async function createParsedLeadAndNotify() {
   try {
     const result = await authenticatedAppApiRequest("/api/manual-lead", {
       method: "POST",
-      body: JSON.stringify(parsedLeadDraft),
+      body: JSON.stringify({ ...parsedLeadDraft, personalLead: !canManageAll() }),
     });
     await refreshFromCloud({ silent: true });
     resetParsedLeadIntake({ silent: true, focus: false });
     switchView("dashboard");
     showToast(result.duplicateSubmission
       ? "This lead was already created from the same intake. No duplicate was added."
-      : `Lead created. ${notificationDeliveryText(result.notifications || [])}`);
+      : result.personalLead ? "Lead added to My Leads." : `Lead created. ${notificationDeliveryText(result.notifications || [])}`);
   } catch (error) {
     showToast(`Create failed: ${error.message}`);
   } finally {
@@ -3485,7 +3533,7 @@ function downloadCsv(filename, rows) {
 
 function downloadOwnerLeads(owner) {
   const ownerName = owner || workflowOwner || team[0]?.name || "";
-  const rows = leads.filter((lead) => lead.assignedTo === ownerName);
+  const rows = leads.filter((lead) => lead.assignedTo === ownerName && lead.status !== "archived");
   downloadCsv(`${ownerName || "unassigned"}-leads.csv`, [
     ["Name", "Phone", "Email", "Source", "Type", "Property", "Price", "Urgency", "Status", "Forewarn", "Forewarn Notes", "Received At", "Claimed Date", "Contact Attempts", "Next Follow-Up", "First Attempted", "First Contacted", "Appointment Set", "Consultation Completed", "Converted", "Lost", "Outcome Notes", "Message"],
     ...rows.map((lead) => [
@@ -3614,6 +3662,13 @@ function processViewLeadLink() {
 }
 
 document.addEventListener("click", (event) => {
+  const weekButton = event.target.closest("[data-follow-up-week]");
+  if (weekButton) {
+    const direction = weekButton.dataset.followUpWeek;
+    followUpWeekOffset = direction === "current" ? 0 : followUpWeekOffset + (direction === "next" ? 1 : -1);
+    renderFollowUpCalendar();
+    return;
+  }
   const leadSelection = event.target.closest("[data-select-lead]");
   if (leadSelection) {
     const id = String(leadSelection.dataset.selectLead);
