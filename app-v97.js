@@ -1031,9 +1031,23 @@ function urlBase64ToUint8Array(value) {
 
 let verifiedPushOwner = "";
 
+async function pushRegistrationReady() {
+  let timer;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error("Push setup did not finish. Reopen Lead Relay in Chrome and try again.")), 8000);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function enablePushAlerts() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-    showToast("Push is unavailable here. On iPhone, add Lead Relay to your Home Screen from Safari and open it from that icon.");
+    showToast("Push is unavailable here. On Android, open Lead Relay directly in Chrome. On iPhone, open it from its Home Screen icon.");
     return;
   }
   if (location.protocol === "file:") {
@@ -1051,6 +1065,12 @@ async function enablePushAlerts() {
     return;
   }
   try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      await updatePushStatus("Allow notifications for Lead Relay in your browser settings.");
+      showToast("Push permission was not approved.");
+      return;
+    }
     const config = await appApiRequest("/api/public-config");
     if (!config.pushEnabled || !config.vapidPublicKey) {
       showToast("Push is not turned on in Vercel yet.");
@@ -1060,12 +1080,7 @@ async function enablePushAlerts() {
       showToast("Push cannot save yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel, then redeploy.");
       return;
     }
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      showToast("Push permission was not approved.");
-      return;
-    }
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await pushRegistrationReady();
     let subscription = await registration.pushManager.getSubscription();
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
@@ -1126,7 +1141,7 @@ async function updatePushStatus(problem = "") {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await pushRegistrationReady();
     const subscription = await registration.pushManager.getSubscription();
     if (subscription && !problem && myOwner && verifiedPushOwner === myOwner) {
       status.textContent = `Push connected on this device for ${verifiedPushOwner}.`;
@@ -1135,8 +1150,8 @@ async function updatePushStatus(problem = "") {
       status.textContent = problem ? `Push needs attention: ${problem}` : subscription ? "Push account needs verification. Connect or repair push alerts." : "Push is not connected on this device.";
       status.dataset.state = "error";
     }
-  } catch {
-    status.textContent = "Push connection could not be checked.";
+  } catch (error) {
+    status.textContent = problem || error.message;
     status.dataset.state = "error";
   }
 }
@@ -1150,7 +1165,7 @@ async function maintainPushRegistration() {
   try {
     const config = await appApiRequest("/api/public-config");
     if (!config.pushEnabled || !config.vapidPublicKey) return;
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await pushRegistrationReady();
     const subscription = await registration.pushManager.getSubscription();
     if (!subscription) return updatePushStatus();
     const result = await authenticatedAppApiRequest("/api/push-subscription", {
