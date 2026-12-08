@@ -1141,8 +1141,8 @@ async function updatePushStatus(problem = "") {
     return;
   }
   try {
-    const registration = await pushRegistrationReady();
-    const subscription = await registration.pushManager.getSubscription();
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
     if (subscription && !problem && myOwner && verifiedPushOwner === myOwner) {
       status.textContent = `Push connected on this device for ${verifiedPushOwner}.`;
       status.dataset.state = "connected";
@@ -2087,6 +2087,7 @@ function renderAll() {
 }
 
 function switchView(view) {
+  if (view === "settings") void updatePushStatus();
   activeView = view;
   document.querySelectorAll(".view").forEach((section) => section.classList.toggle("active", section.id === `${view}View`));
   document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
