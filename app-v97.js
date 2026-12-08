@@ -1033,7 +1033,7 @@ let verifiedPushOwner = "";
 
 async function enablePushAlerts() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-    showToast("Push alerts are not supported on this browser.");
+    showToast("Push is unavailable here. On iPhone, add Lead Relay to your Home Screen from Safari and open it from that icon.");
     return;
   }
   if (location.protocol === "file:") {
@@ -2043,7 +2043,6 @@ function renderSyncStatus() {
   const signInButton = document.querySelector('#authForm button[type="submit"]');
   signInButton.disabled = authBusy;
   signInButton.textContent = authBusy ? "Signing in…" : "Sign in";
-  document.querySelector("#enablePushButton").disabled = !pushAvailable || !myOwner;
   document.querySelector("#testPushButton").disabled = !pushAvailable || !myOwner;
   const accountPanel = document.querySelector(".sync-panel");
   const accountToggle = document.querySelector("#toggleAccountPanel");
