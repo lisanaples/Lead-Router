@@ -913,7 +913,11 @@ function applySignedInTeamAccess() {
     return;
   }
   const member = teamMemberForEmail();
-  if (!member) return;
+  if (!member) {
+    myOwner = "";
+    accountRole = "team";
+    return;
+  }
   myOwner = member.name;
   localStorage.setItem(MY_OWNER_KEY, myOwner);
   accountRole = fullAccessFor(member) ? "master" : "team";
@@ -933,9 +937,16 @@ function canManageAll() {
 
 function applyAccountAccess() {
   if (cloudSession?.access_token) applySignedInTeamAccess();
+  const lockedIdentity = Boolean(cloudSession?.access_token) && !isMasterEmail();
   document.querySelector("#accountRoleSelect").value = accountRole;
-  document.querySelector("#accountRoleSelect").disabled = Boolean(teamMemberForEmail()) && !isMasterEmail();
-  document.querySelector("#myOwnerSelect").disabled = Boolean(teamMemberForEmail()) && !isMasterEmail();
+  for (const selector of ["#accountRoleSelect", "#myOwnerSelect"]) {
+    const control = document.querySelector(selector);
+    control.disabled = lockedIdentity;
+    control.closest("label").classList.toggle("hidden", lockedIdentity);
+  }
+  const identity = document.querySelector("#signedInIdentity");
+  identity.classList.toggle("hidden", !lockedIdentity);
+  identity.textContent = lockedIdentity && myOwner ? `Signed in as ${myOwner}` : "";
   document.querySelectorAll(".master-only").forEach((element) => {
     element.classList.toggle("hidden", !canManageAll());
   });
@@ -1027,8 +1038,14 @@ async function enablePushAlerts() {
     showToast("Push alerts work from the hosted app, not the local file.");
     return;
   }
+  if (!cloudSession?.access_token) {
+    showToast("Sign in with your team email before connecting push alerts.");
+    return;
+  }
   if (!myOwner) {
-    showToast("Choose who you are in Working as first.");
+    const message = `Ask your administrator to match your Team profile email to ${signedInEmail() || "the email you used to sign in"}.`;
+    await updatePushStatus(message);
+    showToast(message);
     return;
   }
   try {
