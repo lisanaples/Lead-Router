@@ -2072,18 +2072,24 @@ function emptyState(text) {
   return `<div class="empty-state">${text}</div>`;
 }
 
+const viewRenderers = {
+  dashboard: () => {
+    renderMetrics();
+    renderDashboard();
+  },
+  inbox: renderInbox,
+  team: renderTeam,
+  myLeads: renderMyLeads,
+  workflow: renderWorkflow,
+  reports: renderReports,
+  settings: renderSettings,
+};
+
 function renderAll() {
-  renderMetrics();
-  renderDashboard();
-  renderInbox();
-  renderTeam();
   renderOwnerControls();
-  renderMyLeads();
-  renderWorkflow();
-  renderReports();
-  renderSettings();
-  renderSyncStatus();
   applyAccountAccess();
+  viewRenderers[activeView]?.();
+  renderSyncStatus();
 }
 
 function switchView(view) {
@@ -2091,6 +2097,7 @@ function switchView(view) {
   activeView = view;
   document.querySelectorAll(".view").forEach((section) => section.classList.toggle("active", section.id === `${view}View`));
   document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  viewRenderers[view]?.();
 }
 
 function fillLeadForm(lead = {}) {
@@ -2610,19 +2617,21 @@ async function claimLead(leadId, memberId) {
       method: "POST",
       body: JSON.stringify({ leadId: lead.id, owner: member.name, skipConfirmation: true }),
     });
-    if (result.lead) Object.assign(lead, result.lead);
+    const currentLead = leads.find((entry) => String(entry.id) === claimKey);
+    if (result.lead && currentLead) Object.assign(currentLead, result.lead);
     saveAll();
-    renderAll();
     showToast(`Claimed ✓ ${lead.name} is now in My Leads.`, "success");
     void appApiRequest("/api/claim-lead", {
       method: "POST",
       body: JSON.stringify({ leadId: lead.id, owner: member.name, confirmationOnly: true }),
     }).catch(() => null);
   } catch (error) {
-    lead.status = previousStatus;
-    lead.assignedTo = previousOwner;
-    await refreshFromCloud({ silent: true }).catch(() => false);
-    renderAll();
+    const currentLead = leads.find((entry) => String(entry.id) === claimKey);
+    if (currentLead && currentLead.assignedTo === member.name) {
+      currentLead.status = previousStatus;
+      currentLead.assignedTo = previousOwner;
+    }
+    void refreshFromCloud({ silent: true }).catch(() => false);
     showToast(error.message.includes("already been claimed") ? error.message : `Claim failed: ${error.message}`, "error");
   } finally {
     pendingLeadClaims.delete(claimKey);
