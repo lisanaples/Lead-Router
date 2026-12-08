@@ -1029,6 +1029,8 @@ function urlBase64ToUint8Array(value) {
   return Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
 }
 
+let verifiedPushOwner = "";
+
 async function enablePushAlerts() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     showToast("Push alerts are not supported on this browser.");
@@ -1075,11 +1077,38 @@ async function enablePushAlerts() {
       method: "POST",
       body: JSON.stringify({ owner: myOwner, subscription: subscription.toJSON() }),
     });
+    verifiedPushOwner = result.owner;
     await updatePushStatus();
     showToast(`Push alerts connected for ${result.owner || myOwner} on this device. Now send a test push.`);
   } catch (error) {
     await updatePushStatus(error.message);
     showToast(`Push setup failed: ${error.message}`);
+  }
+}
+
+async function disconnectDevicePush() {
+  const button = document.querySelector("#disconnectPushButton");
+  button.disabled = true;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) {
+      await subscription.unsubscribe();
+      verifiedPushOwner = "";
+      if (cloudSession?.access_token) {
+        await authenticatedAppApiRequest("/api/push-subscription", {
+          method: "POST",
+          body: JSON.stringify({ disconnect: true, subscription: { endpoint: subscription.endpoint } }),
+        });
+      }
+    }
+    await updatePushStatus();
+    showToast("Push alerts disconnected on this device.");
+  } catch (error) {
+    await updatePushStatus(error.message);
+    showToast(`Push disconnect needs attention: ${error.message}`);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1099,11 +1128,11 @@ async function updatePushStatus(problem = "") {
   try {
     const registration = await navigator.serviceWorker.ready;
     const subscription = await registration.pushManager.getSubscription();
-    if (subscription && !problem) {
-      status.textContent = `Push connected on this device for ${myOwner || "your account"}.`;
+    if (subscription && !problem && myOwner && verifiedPushOwner === myOwner) {
+      status.textContent = `Push connected on this device for ${verifiedPushOwner}.`;
       status.dataset.state = "connected";
     } else {
-      status.textContent = problem ? `Push needs attention: ${problem}` : "Push is not connected on this device.";
+      status.textContent = problem ? `Push needs attention: ${problem}` : subscription ? "Push account needs verification. Connect or repair push alerts." : "Push is not connected on this device.";
       status.dataset.state = "error";
     }
   } catch {
@@ -1122,22 +1151,13 @@ async function maintainPushRegistration() {
     const config = await appApiRequest("/api/public-config");
     if (!config.pushEnabled || !config.vapidPublicKey) return;
     const registration = await navigator.serviceWorker.ready;
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(config.vapidPublicKey),
-      });
-    }
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return updatePushStatus();
     const result = await authenticatedAppApiRequest("/api/push-subscription", {
       method: "POST",
       body: JSON.stringify({ owner: myOwner, subscription: subscription.toJSON() }),
     });
-    if (result.owner && result.owner !== myOwner) {
-      myOwner = result.owner;
-      localStorage.setItem(MY_OWNER_KEY, myOwner);
-      renderAll();
-    }
+    verifiedPushOwner = result.owner;
     await updatePushStatus();
   } catch (error) {
     await updatePushStatus(error.message);
@@ -3949,6 +3969,7 @@ document.querySelector("#toggleAccountPanel").addEventListener("click", () => {
   renderSyncStatus();
 });
 document.querySelector("#enablePushButton").addEventListener("click", enablePushAlerts);
+document.querySelector("#disconnectPushButton").addEventListener("click", disconnectDevicePush);
 document.querySelector("#testPushButton").addEventListener("click", sendTestPush);
 document.querySelector("#signOutButton").addEventListener("click", () => {
   saveCloudSession(null);
