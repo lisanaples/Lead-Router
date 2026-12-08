@@ -1913,6 +1913,10 @@ function renderFunnelEmailPreviews() {
             <label>Message
               <textarea data-funnel-body="${escapeAttr(funnelKey)}" data-step="${index}" ${member ? "" : "disabled"}>${escapeHtml(body)}</textarea>
             </label>
+            <div class="setup-actions">
+              <button class="ghost-button small-button" type="button" data-copy-funnel="subject">Copy subject</button>
+              <button class="ghost-button small-button" type="button" data-copy-funnel="body">Copy message</button>
+            </div>
             ${signature}
           </article>`;
         }).join("")}
@@ -2134,6 +2138,7 @@ function fillLeadForm(lead = {}) {
   renderLeadNotes(lead);
   renderDeliveryHistory(lead);
   document.querySelector("#engagementDraft").value = "";
+  document.querySelector("#engagementSubject").value = lead.property ? `Your inquiry about ${lead.property}` : "Your real estate inquiry";
   renderContactAttemptSummary(lead);
   renderDuplicateMergeOptions(lead);
   renderFunnelSummary(lead);
@@ -2435,17 +2440,54 @@ function leadDraft(type) {
 }
 
 function prepareEngagementDraft(type) {
-  document.querySelector("#engagementDraft").value = leadDraft(type);
+  const agentName = teamMemberForEmail()?.name || myOwner || "Lead Relay";
+  document.querySelector("#engagementDraft").value = leadDraft(type).replace(/\nLisa$/, () => `\n${agentName}`);
 }
 
-async function copyEngagementDraft() {
-  const text = document.querySelector("#engagementDraft").value.trim();
+async function copyDraftField(field, label) {
+  const text = field?.value.trim();
   if (!text) {
     showToast("Choose a draft first.");
     return;
   }
-  await navigator.clipboard.writeText(text);
-  showToast("Draft copied.");
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} copied.`);
+  } catch {
+    if (!field.disabled) {
+      field.focus();
+      field.select();
+    }
+    showToast("Clipboard access is unavailable. Select and copy the text manually.");
+  }
+}
+
+async function sendEngagementEmail() {
+  const button = document.querySelector("#sendLeadEmailButton");
+  const lead = currentLeadFromForm();
+  const leadId = document.querySelector("#leadForm").elements.leadId.value;
+  const subject = document.querySelector("#engagementSubject").value.trim();
+  const message = document.querySelector("#engagementDraft").value.trim();
+  if (button.disabled) return;
+  if (!leadId || !lead.email || !subject || !message) {
+    showToast("Save the lead with an email address and enter a subject and message.");
+    return;
+  }
+  if (!window.confirm(`Send this email to ${lead.email}?`)) return;
+  button.disabled = true;
+  button.textContent = "Sending…";
+  try {
+    await authenticatedAppApiRequest("/api/run-funnels?action=send-lead-email", {
+      method: "POST",
+      body: JSON.stringify({ leadId, email: lead.email, subject, message }),
+    });
+    showToast(`Email sent to ${lead.email}.`, "success");
+  } catch (error) {
+    showToast(`Email could not be sent: ${error.message}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Send email";
+  }
 }
 
 function openTextDraft() {
@@ -2471,7 +2513,7 @@ function openEmailDraft() {
     showToast("Choose a draft first.");
     return;
   }
-  const subject = lead.property ? `Your inquiry about ${lead.property}` : "Your real estate inquiry";
+  const subject = document.querySelector("#engagementSubject").value.trim();
   window.location.href = `mailto:${encodeURIComponent(lead.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -2884,7 +2926,8 @@ function saveTeamMember(form, options = {}) {
   return member;
 }
 
-function scheduleLeadFormAutoSave() {
+function scheduleLeadFormAutoSave(event) {
+  if (["engagementDraft", "engagementSubject"].includes(event?.target?.id)) return;
   window.clearTimeout(leadFormAutoSaveTimer);
   leadFormAutoSaveTimer = window.setTimeout(() => {
     saveLead(document.querySelector("#leadForm"), { activity: false, silent: true });
@@ -3737,6 +3780,12 @@ function processViewLeadLink() {
 }
 
 document.addEventListener("click", (event) => {
+  const copyFunnel = event.target.closest("[data-copy-funnel]");
+  if (copyFunnel) {
+    const subject = copyFunnel.dataset.copyFunnel === "subject";
+    void copyDraftField(copyFunnel.closest(".funnel-email-preview").querySelector(subject ? "[data-funnel-subject]" : "[data-funnel-body]"), subject ? "Subject" : "Message");
+    return;
+  }
   const weekButton = event.target.closest("[data-follow-up-week]");
   if (weekButton) {
     const direction = weekButton.dataset.followUpWeek;
@@ -3873,7 +3922,9 @@ document.querySelector("#mergeDuplicateLeadButton").addEventListener("click", me
 document.querySelector("#resendLeadButton").addEventListener("click", (event) => {
   resendLeadNotifications(event.currentTarget.dataset.resendLead);
 });
-document.querySelector("#copyDraftButton").addEventListener("click", copyEngagementDraft);
+document.querySelector("#copyDraftButton").addEventListener("click", () => copyDraftField(document.querySelector("#engagementDraft"), "Message"));
+document.querySelector("#copySubjectButton").addEventListener("click", () => copyDraftField(document.querySelector("#engagementSubject"), "Subject"));
+document.querySelector("#sendLeadEmailButton").addEventListener("click", sendEngagementEmail);
 document.querySelector("#openTextDraftButton").addEventListener("click", openTextDraft);
 document.querySelector("#openEmailDraftButton").addEventListener("click", openEmailDraft);
 

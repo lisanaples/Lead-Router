@@ -4,7 +4,10 @@ const {
   handleOptions,
   optionalEnv,
   notifyFunnelCompletion,
+  parseBody,
+  readBody,
   saveWorkspace,
+  verifyUserToken,
 } = require("./_lead-router-lib");
 
 const BLOCKED_STATUSES = new Set(["doNotContact", "archived", "lost", "closed", "converted"]);
@@ -280,9 +283,47 @@ function recordSuccess(lead, message, result, now) {
   return { completed: false };
 }
 
+async function sendManualLeadEmail(request, response) {
+  if (request.method !== "POST") return response.status(405).json({ error: "Use POST to send a lead email." });
+  let user;
+  try {
+    user = await verifyUserToken(String(request.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+  } catch {
+    return response.status(401).json({ error: "Sign in again before sending email." });
+  }
+  try {
+    const payload = parseBody(await readBody(request), request.headers["content-type"] || "");
+    const subject = String(payload.subject || "").trim();
+    const message = String(payload.message || "").trim();
+    if (!subject || /[\r\n]/.test(subject) || subject.length > 200 || !message || message.length > 12000) {
+      return response.status(400).json({ error: "Enter a subject and message within the allowed length." });
+    }
+    const workspace = await getWorkspace();
+    const email = String(user.email || "").trim().toLowerCase();
+    const agent = (workspace.team || []).find((member) => email && String(member.email || "").trim().toLowerCase() === email);
+    const lead = (workspace.leads || []).find((entry) => String(entry.id) === String(payload.leadId));
+    const fullAccess = email === "lisanaplesrealtor@gmail.com" || agent?.accessRole === "Full access" || agent?.status === "Admin only";
+    if (!agent || !lead || (!fullAccess && lead.assignedTo !== agent.name)) {
+      return response.status(403).json({ error: "You can send email only to leads assigned to you." });
+    }
+    if (lead.emailOptOut || ["doNotContact", "archived"].includes(lead.status)) {
+      return response.status(409).json({ error: "This lead is archived or has opted out of email." });
+    }
+    if (!lead.email || lead.email.trim().toLowerCase() !== String(payload.email || "").trim().toLowerCase()
+        || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(lead.email)) {
+      return response.status(409).json({ error: "Save the lead's current email address before sending." });
+    }
+    await sendFunnelEmail(lead, agent, { subject, html: `<div style="line-height:1.65;">${escapeHtml(message).replaceAll("\n", "<br>")}</div>` });
+    return response.status(200).json({ ok: true });
+  } catch {
+    return response.status(502).json({ error: "Lead Relay could not confirm the email send. Check before trying again." });
+  }
+}
+
 module.exports = async function handler(request, response) {
   if (handleOptions(request, response)) return;
   if (request.method === "GET" && request.query?.action === "unsubscribe") return handleUnsubscribe(request, response);
+  if (request.query?.action === "send-lead-email") return sendManualLeadEmail(request, response);
   if (request.method !== "GET" && request.method !== "POST") return response.status(405).json({ error: "Method not allowed" });
   const cronSecret = optionalEnv("CRON_SECRET");
   if (!cronSecret || request.headers.authorization !== `Bearer ${cronSecret}`) return response.status(401).json({ error: "Unauthorized" });

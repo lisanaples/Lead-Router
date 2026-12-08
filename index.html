@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="assets/lead-router-icon.svg" />
     <link rel="apple-touch-icon" href="assets/lead-router-icon.svg" />
-    <link rel="stylesheet" href="styles.css?v=113" />
+    <link rel="stylesheet" href="styles.css?v=114" />
   </head>
   <body>
     <main class="app-shell">
@@ -410,7 +410,7 @@
             </div>
             <div class="settings-card">
               <strong>Data tools</strong>
-              <p><strong>Lead Relay version 113</strong></p>
+              <p><strong>Lead Relay version 114</strong></p>
               <p>Use these only when you need a backup, restore, or FiveStreet import.</p>
               <label class="master-only">Assign FiveStreet import to
                 <select id="csvImportOwner">
@@ -608,9 +608,12 @@
               </div>
             </div>
           </div>
-          <textarea id="engagementDraft" readonly placeholder="Choose a draft to prepare a message for this lead."></textarea>
+          <label>Email subject <input id="engagementSubject" type="text" maxlength="200" /></label>
+          <label>Message <textarea id="engagementDraft" maxlength="12000" placeholder="Write a message or choose a draft above."></textarea></label>
           <div class="button-row">
-            <button class="ghost-button" type="button" id="copyDraftButton">Copy draft</button>
+            <button class="ghost-button" type="button" id="copyDraftButton">Copy message</button>
+            <button class="ghost-button" type="button" id="copySubjectButton">Copy subject</button>
+            <button class="primary-button" type="button" id="sendLeadEmailButton">Send email</button>
             <button class="primary-button" type="button" id="openTextDraftButton">Open text message</button>
             <button class="ghost-button" type="button" id="openEmailDraftButton">Open email</button>
           </div>
@@ -685,14 +688,14 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app-v97.js?v=113"></script>
+    <script src="app-v97.js?v=114"></script>
     <script>
       if ("serviceWorker" in navigator && location.protocol !== "file:") {
         let refreshing = false;
         const activateWaitingWorker = (registration) => {
           if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
         };
-        navigator.serviceWorker.register("service-worker.js?v=113", { updateViaCache: "none" }).then((registration) => {
+        navigator.serviceWorker.register("service-worker.js?v=114", { updateViaCache: "none" }).then((registration) => {
           activateWaitingWorker(registration);
           registration.addEventListener("updatefound", () => {
             const worker = registration.installing;
