@@ -2082,7 +2082,10 @@ const viewRenderers = {
     renderDashboard();
   },
   inbox: renderInbox,
-  team: renderTeam,
+  team: () => {
+    renderTeam();
+    renderDuplicateSearch();
+  },
   myLeads: renderMyLeads,
   workflow: renderWorkflow,
   reports: renderReports,
@@ -2175,18 +2178,63 @@ function normalizedLeadName(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function duplicateKeys(lead) {
+  const name = normalizedLeadName(lead.name);
+  const email = normalizedEmail(lead.email);
+  const phone = cleanLeadPhone(lead.phone);
+  return [
+    name.length >= 5 && !["newlead", "newbuyer", "newseller", "unknown", "unnamed", "emailaddress"].includes(name) ? ["Name", name] : null,
+    email ? ["Email", email] : null,
+    /^\d{10}$/.test(phone) ? ["Phone", phone] : null,
+  ].filter(Boolean);
+}
+
+let duplicateSearchStarted = false;
+
+function renderDuplicateSearch() {
+  const results = document.querySelector("#duplicateSearchResults");
+  if (!canManageAll() || !duplicateSearchStarted) {
+    results.innerHTML = "";
+    return;
+  }
+  const query = document.querySelector("#duplicateSearch").value.trim().toLowerCase();
+  const groups = new Map();
+  for (const lead of leads) {
+    if (lead.mergedIntoLeadId) continue;
+    for (const [field, value] of duplicateKeys(lead)) {
+      const key = `${field}: ${value}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(lead);
+    }
+  }
+  const uniqueGroups = new Map();
+  for (const [key, records] of groups) {
+    if (records.length < 2) continue;
+    if (query && !records.some((lead) => [lead.name, lead.email, lead.phone, lead.property, lead.assignedTo].some((value) => String(value || "").toLowerCase().includes(query))
+      || (/^[\d()+.\s-]+$/.test(query) && cleanLeadPhone(lead.phone).includes(query.replace(/\D/g, ""))))) continue;
+    const ids = records.map((lead) => String(lead.id)).sort().join(",");
+    if (uniqueGroups.has(ids)) uniqueGroups.get(ids).keys.push(key);
+    else uniqueGroups.set(ids, { keys: [key], records });
+  }
+  const matches = [...uniqueGroups.values()].sort((a, b) => b.keys.length - a.keys.length);
+  results.innerHTML = matches.length ? matches.slice(0, 40).map(({ keys, records }) => `
+    <article class="note-entry">
+      <strong>${escapeHtml(keys.map((key) => key.split(":")[0]).join(" + "))} match · ${records.length} records</strong>
+      ${[...records].sort(sortNewest).map((lead) => `
+        <div class="filter-row">
+          <button class="ghost-button small-button" type="button" data-edit-lead="${escapeAttr(lead.id)}">Open ${escapeHtml(lead.name)}</button>
+          <span>${escapeHtml([lead.assignedTo || "Unassigned", statusLabel(lead.status), lead.property, lead.email, lead.phone, lead.claimedAt ? `Claimed ${dateOnlyLabel(lead.claimedAt)}` : dateOnlyLabel(lead.createdAt)].filter(Boolean).join(" · "))}</span>
+        </div>`).join("")}
+    </article>`).join("") + (matches.length > 40 ? "<p>Showing the first 40 groups. Narrow the search to see others.</p>" : "")
+    : emptyState("No possible duplicates found.");
+}
+
 function likelyDuplicateLeads(lead = {}) {
   if (!lead.id) return [];
-  const email = normalizedEmail(lead.email);
-  const phone = String(lead.phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-  const name = normalizedLeadName(lead.name);
+  const keys = new Set(duplicateKeys(lead).map(([field, value]) => `${field}:${value}`));
   return leads.filter((entry) => {
     if (String(entry.id) === String(lead.id) || entry.mergedIntoLeadId) return false;
-    const emailMatch = email && normalizedEmail(entry.email) === email;
-    const entryPhone = String(entry.phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-    const phoneMatch = phone.length >= 10 && entryPhone === phone;
-    const nameMatch = name.length >= 5 && normalizedLeadName(entry.name) === name;
-    return emailMatch || phoneMatch || nameMatch;
+    return duplicateKeys(entry).some(([field, value]) => keys.has(`${field}:${value}`));
   }).sort(sortNewest);
 }
 
@@ -2194,8 +2242,9 @@ function renderDuplicateMergeOptions(lead = {}) {
   const section = document.querySelector("#duplicateMergeSection");
   const select = document.querySelector("#duplicateLeadSelect");
   const duplicates = likelyDuplicateLeads(lead);
-  section.classList.toggle("hidden", !canManageAll() || !duplicates.length);
-  select.innerHTML = duplicates.map((entry) => `<option value="${escapeAttr(entry.id)}">${escapeHtml(entry.name)} · ${escapeHtml(entry.property || entry.email || entry.phone || "No property")}</option>`).join("");
+  section.classList.toggle("hidden", !canManageAll() || !duplicates.length || Boolean(lead.mergedIntoLeadId));
+  select.innerHTML = '<option value="">Choose a duplicate record</option>' + duplicates.map((entry) => `<option value="${escapeAttr(entry.id)}">${escapeHtml([entry.name, entry.assignedTo || "Unassigned", entry.property || entry.email || entry.phone, dateOnlyLabel(entry.createdAt)].filter(Boolean).join(" · "))}</option>`).join("");
+  document.querySelector("#duplicateMergeOwner").innerHTML = '<option value="">Keep existing assignment</option>' + ownerOptions("", false);
   document.querySelector("#mergeDuplicateLeadButton").disabled = !duplicates.length;
 }
 
@@ -2205,21 +2254,25 @@ async function mergeDuplicateLead() {
   const duplicateId = Number(document.querySelector("#duplicateLeadSelect").value);
   const primary = leads.find((entry) => entry.id === primaryId);
   const duplicate = leads.find((entry) => entry.id === duplicateId);
+  const owner = document.querySelector("#duplicateMergeOwner").value;
   if (!primary || !duplicate || primary.id === duplicate.id) {
     showToast("Choose a valid duplicate lead first.");
     return;
   }
-  if (!window.confirm(`Merge ${duplicate.name} into ${primary.name}? The duplicate record will move to Archived.`)) return;
+  if (!window.confirm(`Merge ${duplicate.name} into ${primary.name}${owner ? ` and assign the merged lead to ${owner}` : ""}? The duplicate record will move to Archived.`)) return;
   const button = document.querySelector("#mergeDuplicateLeadButton");
   button.disabled = true;
   button.textContent = "Merging…";
   try {
     const result = await authenticatedAppApiRequest("/api/merge-leads", {
       method: "POST",
-      body: JSON.stringify({ primaryId, duplicateId }),
+      body: JSON.stringify({ primaryId, duplicateId, owner }),
     });
-    const refreshed = await refreshFromCloud({ silent: true });
-    if (!refreshed) throw new Error("The merge saved, but this device could not refresh. Tap Refresh cloud data.");
+    for (const saved of [result.primary, result.duplicate]) {
+      const local = leads.find((entry) => String(entry.id) === String(saved.id));
+      if (local) Object.assign(local, saved);
+    }
+    saveAll();
     renderAll();
     const refreshedPrimary = leads.find((entry) => String(entry.id) === String(result.primary.id));
     if (refreshedPrimary) fillLeadForm(refreshedPrimary);
@@ -3919,6 +3972,14 @@ document.querySelector("#leadForm").addEventListener("input", scheduleLeadFormAu
 document.querySelector("#leadForm").addEventListener("change", scheduleLeadFormAutoSave);
 document.querySelector("#addLeadNoteButton").addEventListener("click", addLeadNote);
 document.querySelector("#mergeDuplicateLeadButton").addEventListener("click", mergeDuplicateLead);
+document.querySelector("#findDuplicatesButton").addEventListener("click", () => {
+  duplicateSearchStarted = true;
+  renderDuplicateSearch();
+});
+document.querySelector("#duplicateSearch").addEventListener("search", () => {
+  duplicateSearchStarted = true;
+  renderDuplicateSearch();
+});
 document.querySelector("#resendLeadButton").addEventListener("click", (event) => {
   resendLeadNotifications(event.currentTarget.dataset.resendLead);
 });

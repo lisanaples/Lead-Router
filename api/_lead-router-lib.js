@@ -287,7 +287,7 @@ function contactMatchCount(existing, incoming) {
 }
 
 function findPreviousOwnedLead(workspace, lead) {
-  const candidates = (workspace.leads || []).filter((entry) => String(entry.id) !== String(lead.id));
+  const candidates = (workspace.leads || []).filter((entry) => !entry.mergedIntoLeadId && String(entry.id) !== String(lead.id));
   const matches = candidates.filter((entry) => contactMatchCount(entry, lead) >= 2);
   if (matches.length > 1 || matches.some((entry) => leadPhonesConflict(entry, lead))
       || (!matches.length && candidates.some((entry) => contactMatchCount(entry, lead) === 1))) {

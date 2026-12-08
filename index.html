@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="assets/lead-router-icon.svg" />
     <link rel="apple-touch-icon" href="assets/lead-router-icon.svg" />
-    <link rel="stylesheet" href="styles.css?v=114" />
+    <link rel="stylesheet" href="styles.css?v=115" />
   </head>
   <body>
     <main class="app-shell">
@@ -343,6 +343,16 @@
             </div>
             <div class="team-grid" id="teamGrid"></div>
           </section>
+          <section class="panel master-only">
+            <div class="panel-header">
+              <div><h2>Find duplicate leads</h2><p>Open the record you want to keep, then choose the duplicate and owner in Merge duplicates.</p></div>
+            </div>
+            <div class="filter-row">
+              <label>Search duplicates <input id="duplicateSearch" type="search" placeholder="Name, email, phone, or property" /></label>
+              <button class="primary-button" id="findDuplicatesButton" type="button">Find duplicates</button>
+            </div>
+            <div id="duplicateSearchResults" aria-live="polite"></div>
+          </section>
         </section>
 
         <section class="view" id="settingsView">
@@ -410,7 +420,7 @@
             </div>
             <div class="settings-card">
               <strong>Data tools</strong>
-              <p><strong>Lead Relay version 114</strong></p>
+              <p><strong>Lead Relay version 115</strong></p>
               <p>Use these only when you need a backup, restore, or FiveStreet import.</p>
               <label class="master-only">Assign FiveStreet import to
                 <select id="csvImportOwner">
@@ -632,6 +642,7 @@
           </div>
           <p>Select the duplicate record. Its useful details and history will be added to this lead, and the duplicate will move to the archive.</p>
           <select id="duplicateLeadSelect"></select>
+          <label>Owner after merge <select id="duplicateMergeOwner"></select></label>
           <button class="ghost-button" type="button" id="mergeDuplicateLeadButton">Merge selected duplicate</button>
         </section>
         <div class="dialog-actions">
@@ -688,14 +699,14 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app-v97.js?v=114"></script>
+    <script src="app-v97.js?v=115"></script>
     <script>
       if ("serviceWorker" in navigator && location.protocol !== "file:") {
         let refreshing = false;
         const activateWaitingWorker = (registration) => {
           if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
         };
-        navigator.serviceWorker.register("service-worker.js?v=114", { updateViaCache: "none" }).then((registration) => {
+        navigator.serviceWorker.register("service-worker.js?v=115", { updateViaCache: "none" }).then((registration) => {
           activateWaitingWorker(registration);
           registration.addEventListener("updatefound", () => {
             const worker = registration.installing;
