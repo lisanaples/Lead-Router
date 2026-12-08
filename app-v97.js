@@ -2803,6 +2803,16 @@ function openTeamDialog(member) {
 }
 
 function saveTeamMember(form, options = {}) {
+  const emailField = form.elements.email;
+  const email = emailField.value.trim();
+  const validEmail = !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!validEmail || !emailField.validity.valid) {
+    if (options.close) {
+      emailField.setCustomValidity("Enter the complete email address, including the domain.");
+      emailField.reportValidity();
+    }
+    return null;
+  }
   const data = new FormData(form);
   const existingId = Number(data.get("teamId"));
   const existing = team.find((member) => member.id === existingId);
@@ -2814,7 +2824,7 @@ function saveTeamMember(form, options = {}) {
     name: String(data.get("name") || "").trim() || "New team member",
     phone: cleanLeadPhone(data.get("phone")),
     officePhone: cleanLeadPhone(data.get("officePhone")),
-    email: String(data.get("email") || "").trim(),
+    email,
     accessRole: String(data.get("accessRole") || "Team member"),
     status: String(data.get("status") || "Available"),
     inviteStatus: String(data.get("inviteStatus") || "Not invited"),
@@ -2858,8 +2868,10 @@ function scheduleLeadFormAutoSave() {
 
 function scheduleTeamFormAutoSave() {
   window.clearTimeout(teamFormAutoSaveTimer);
+  const form = document.querySelector("#teamForm");
+  form.elements.email.setCustomValidity("");
   teamFormAutoSaveTimer = window.setTimeout(() => {
-    saveTeamMember(document.querySelector("#teamForm"), { silent: true });
+    if (document.activeElement !== form.elements.email) saveTeamMember(form, { silent: true });
   }, 650);
 }
 
@@ -3806,6 +3818,13 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
     const dialog = closeDialogButton.closest("dialog");
+    if (dialog?.id === "teamDialog") {
+      window.clearTimeout(teamFormAutoSaveTimer);
+      const form = document.querySelector("#teamForm");
+      form.elements.email.setCustomValidity("");
+      if (!saveTeamMember(form, { close: true, toast: true }) && form.elements.email.validity.valid) dialog.close();
+      return;
+    }
     if (dialog?.open) dialog.close();
     if (dialog?.id === "leadDialog") {
       window.clearTimeout(leadFormAutoSaveTimer);
@@ -3814,10 +3833,6 @@ document.addEventListener("click", (event) => {
       } catch (error) {
         showToast(`Lead saved locally; the window was closed. ${error.message}`);
       }
-    }
-    if (dialog?.id === "teamDialog") {
-      window.clearTimeout(teamFormAutoSaveTimer);
-      saveTeamMember(document.querySelector("#teamForm"), { silent: true });
     }
   }
 });
@@ -3840,7 +3855,10 @@ document.querySelector("#openEmailDraftButton").addEventListener("click", openEm
 document.querySelector("#addTeamMember").addEventListener("click", () => openTeamDialog());
 document.querySelector("#teamForm").addEventListener("submit", (event) => {
   event.preventDefault();
+  window.clearTimeout(teamFormAutoSaveTimer);
+  saveTeamMember(event.currentTarget, { close: true, toast: true });
 });
+document.querySelector("#teamDialog").addEventListener("close", () => window.clearTimeout(teamFormAutoSaveTimer));
 document.querySelector("#teamForm").addEventListener("input", scheduleTeamFormAutoSave);
 document.querySelector("#teamForm").addEventListener("change", scheduleTeamFormAutoSave);
 
