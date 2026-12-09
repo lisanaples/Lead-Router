@@ -784,12 +784,15 @@ function escapeAttr(value) {
 }
 
 function dateTimeLabel(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function dateOnlyLabel(value) {
@@ -2305,7 +2308,7 @@ function renderContactAttemptSummary(lead = {}) {
 }
 
 function renderLeadNotes(lead = {}) {
-  const notes = Array.isArray(lead.notes) ? lead.notes : [];
+  const notes = Array.isArray(lead.notes) ? lead.notes.filter(Boolean) : [];
   document.querySelector("#leadNotesLog").innerHTML = notes.length ? notes.map((note) => `
     <article class="note-entry">
       <strong>${dateTimeLabel(note.at)}</strong>
@@ -2321,9 +2324,9 @@ function deliveryStatus(label, delivered, detail) {
 }
 
 function renderDeliveryHistory(lead = {}) {
-  const history = Array.isArray(lead.notificationHistory) ? lead.notificationHistory : [];
+  const history = Array.isArray(lead.notificationHistory) ? lead.notificationHistory.filter(Boolean) : [];
   document.querySelector("#deliveryHistory").innerHTML = history.length ? history.map((delivery) => {
-    const recipients = Array.isArray(delivery.recipients) ? delivery.recipients : [];
+    const recipients = Array.isArray(delivery.recipients) ? delivery.recipients.filter(Boolean) : [];
     return `
       <article class="delivery-entry">
         <div class="delivery-heading">
@@ -2575,8 +2578,12 @@ function openEmailDraft() {
 
 function saveLead(form, options = {}) {
   const data = new FormData(form);
-  const existingId = Number(data.get("leadId"));
-  const existing = leads.find((lead) => lead.id === existingId);
+  const existingId = String(data.get("leadId") || "");
+  const existing = existingId ? leads.find((lead) => String(lead.id) === existingId) : null;
+  if (existingId && !existing) {
+    showToast("This record is no longer in the workspace. Refresh before editing it.");
+    return null;
+  }
   const hasDraftContent = ["source", "name", "phone", "email", "property", "price", "message"].some((key) => String(data.get(key) || "").trim());
   if (!existing && !hasDraftContent) return null;
   const personalOwner = !canManageAll() ? (existing ? existing.assignedTo : teamMemberForEmail()?.name) : "";
