@@ -1372,6 +1372,7 @@ function localCalendarDate(date) {
 
 function renderDashboard() {
   const scope = visibleLeads();
+  renderDuplicateDashboardAlert();
   renderFollowUpCalendar(scope);
   const completionAlerts = scope
     .filter((lead) => lead.funnelCompletedAt && !lead.funnelCompletionAcknowledged && (canManageAll() || lead.assignedTo === myOwner))
@@ -2196,6 +2197,36 @@ function duplicateKeys(lead) {
 }
 
 let duplicateSearchStarted = false;
+let recentDuplicatesOnly = false;
+
+function activeDuplicateKeys(lead) {
+  return duplicateKeys(lead).map(([field, value]) => `${field}: ${value}`);
+}
+
+function isRecentDuplicateLead(lead) {
+  const received = Date.parse(lead.createdAt);
+  const now = Date.now();
+  return received >= now - 7 * 24 * 60 * 60 * 1000 && received <= now;
+}
+
+function renderDuplicateDashboardAlert() {
+  const alert = document.querySelector("#duplicateDashboardAlert");
+  alert.innerHTML = "";
+  if (!canManageAll()) return;
+  const active = leads.filter((lead) => !lead.mergedIntoLeadId && lead.status !== "archived");
+  const counts = new Map();
+  for (const lead of active) {
+    for (const key of activeDuplicateKeys(lead)) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const count = active.filter((lead) => isRecentDuplicateLead(lead) && activeDuplicateKeys(lead).some((key) => counts.get(key) > 1)).length;
+  if (count) alert.innerHTML = `
+    <article class="panel funnel-completion-panel">
+      <div class="panel-header">
+        <div><h2>Possible duplicate leads</h2><p>${count} lead${count === 1 ? "" : "s"} received in the last 7 days match${count === 1 ? "es" : ""} another active record.</p></div>
+        <button class="primary-button" type="button" id="reviewRecentDuplicates">Review duplicates</button>
+      </div>
+    </article>`;
+}
 
 function renderDuplicateSearch() {
   const results = document.querySelector("#duplicateSearchResults");
@@ -2217,6 +2248,7 @@ function renderDuplicateSearch() {
   const uniqueGroups = new Map();
   for (const [key, records] of groups) {
     if (records.length < 2) continue;
+    if (recentDuplicatesOnly && !records.some(isRecentDuplicateLead)) continue;
     if (query && !records.some((lead) => [lead.name, lead.email, lead.phone, lead.property, lead.assignedTo].some((value) => String(value || "").toLowerCase().includes(query))
       || (/^[\d()+.\s-]+$/.test(query) && cleanLeadPhone(lead.phone).includes(query.replace(/\D/g, ""))))) continue;
     const ids = records.map((lead) => String(lead.id)).sort().join(",");
@@ -3892,6 +3924,15 @@ function processViewLeadLink() {
 }
 
 document.addEventListener("click", (event) => {
+  if (event.target.closest("#reviewRecentDuplicates") && canManageAll()) {
+    document.querySelector("#duplicateSearch").value = "";
+    document.querySelector("#includeArchivedDuplicates").checked = false;
+    duplicateSearchStarted = true;
+    recentDuplicatesOnly = true;
+    switchView("team");
+    document.querySelector("#duplicateSearch").closest(".panel").scrollIntoView({ block: "start" });
+    return;
+  }
   const duplicateAction = event.target.closest("[data-duplicate-action]");
   if (duplicateAction) {
     void actOnDuplicate(duplicateAction);
@@ -4043,15 +4084,18 @@ document.querySelector("#leadForm").addEventListener("change", scheduleLeadFormA
 document.querySelector("#addLeadNoteButton").addEventListener("click", addLeadNote);
 document.querySelector("#mergeDuplicateLeadButton").addEventListener("click", mergeDuplicateLead);
 document.querySelector("#findDuplicatesButton").addEventListener("click", () => {
+  recentDuplicatesOnly = false;
   duplicateSearchStarted = true;
   renderDuplicateSearch();
 });
 document.querySelector("#scanDuplicatesButton").addEventListener("click", () => {
+  recentDuplicatesOnly = false;
   document.querySelector("#duplicateSearch").value = "";
   duplicateSearchStarted = true;
   renderDuplicateSearch();
 });
 document.querySelector("#duplicateSearch").addEventListener("search", () => {
+  recentDuplicatesOnly = false;
   duplicateSearchStarted = true;
   renderDuplicateSearch();
 });
