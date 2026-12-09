@@ -33,6 +33,10 @@ module.exports = async function handler(request, response) {
     const member = workspace.team.find((entry) => String(entry.email || "").trim().toLowerCase() === email && email);
     const canNotifyTeam = email === "lisanaplesrealtor@gmail.com" || member?.accessRole === "Full access" || member?.status === "Admin only";
     const personalLead = payload.personalLead === true || !canNotifyTeam;
+    const assignedTo = personalLead ? "" : String(payload.assignedTo || "").trim();
+    if (assignedTo && !workspace.team.some((entry) => entry.name === assignedTo)) {
+      return response.status(400).json({ ok: false, error: "Choose an existing team member." });
+    }
     if (personalLead && !member?.name) return response.status(403).json({ ok: false, error: "Sign in with your team email to add a lead." });
     const recentDuplicate = workspace.leads.find((entry) => {
       if (personalLead && (entry.assignedTo !== member.name || entry.status === "archived")) return false;
@@ -63,6 +67,11 @@ module.exports = async function handler(request, response) {
       return response.status(200).json({ ok: true, leadId: lead.id, lead, personalLead, notifications: [] });
     }
     const previousLead = routeRepeatLead(workspace, lead);
+    if (assignedTo && !previousLead) {
+      lead.assignedTo = assignedTo;
+      lead.status = "claimed";
+      lead.claimedAt = new Date().toISOString().slice(0, 10);
+    }
     const savedLead = previousLead || lead;
     savedLead.activity.unshift({
       at: new Date().toISOString(),
@@ -70,7 +79,7 @@ module.exports = async function handler(request, response) {
     });
     if (!previousLead) workspace.leads.unshift(lead);
     const notificationLead = previousLead ? { ...lead, id: savedLead.id, assignedTo: savedLead.assignedTo, isRepeat: true } : lead;
-    const notifications = await notifyActiveTeam(workspace, notificationLead);
+    const notifications = await notifyActiveTeam(workspace, notificationLead, { ownerOnly: Boolean(assignedTo) });
     recordNotificationDelivery(savedLead, notifications, "Initial lead notification");
     savedLead.activity.unshift({
       at: new Date().toISOString(),

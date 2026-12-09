@@ -1970,6 +1970,7 @@ textarea {
   background: rgba(255, 239, 185, 0.52);
 }
 
+.lead-name-button { background: none; color: inherit; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
 .follow-up-calendar { margin-bottom: 18px; }
 .follow-up-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .follow-up-day { display: flex; flex-direction: column; gap: 6px; padding: 9px; border: 1px solid #cbd6df; border-radius: 8px; min-height: 85px; }

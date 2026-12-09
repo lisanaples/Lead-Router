@@ -730,7 +730,7 @@ async function notifyFunnelCompletion(workspace, lead, member, completion = {}) 
 async function notifyActiveTeam(workspace, lead, options = {}) {
   const noticeLabel = String(options.noticeLabel || "").trim();
   const results = [];
-  const recipients = lead.isRepeat && lead.assignedTo
+  const recipients = (lead.isRepeat || options.ownerOnly) && lead.assignedTo
     ? (workspace.team || []).filter((member) => member.name === lead.assignedTo)
     : activeRecipients(workspace);
   for (const member of recipients) {

@@ -1248,7 +1248,7 @@ function leadCard(lead, compact = false) {
     <article class="lead-card ${temperature.toLowerCase()} status-${lead.status} ${isNewUnclaimedLead(lead) ? "new-unclaimed" : ""} ${lead.status === "new" ? "" : "claimed"}" data-open-lead="${lead.id}">
       <div class="lead-main">
         <div>
-          <div class="lead-name-with-counter"><strong>${escapeHtml(lead.name)}</strong>${contactAttemptBadge(lead)}</div>
+          <div class="lead-name-with-counter"><button class="lead-name-button" type="button" data-edit-lead="${escapeAttr(lead.id)}">${escapeHtml(lead.name)}</button>${contactAttemptBadge(lead)}</div>
           <span>${escapeHtml(lead.source || "Lead")}${lead.property ? ` - ${escapeHtml(lead.property)}` : ""}</span>
           <span class="last-contact-attempt">${escapeHtml(lastContactAttemptLabel(lead))}</span>
         </div>
@@ -3276,6 +3276,7 @@ function renderParsedLeadPreview(lead) {
       <label><span>Property / area</span><input name="property" value="${escapeAttr(lead.property || "")}" /></label>
       <label><span>Price</span><input name="price" value="${escapeAttr(lead.price || "")}" /></label>
       <label><span>Source</span><input name="source" value="${escapeAttr(lead.source || "Website")}" /></label>
+      ${canManageAll() ? `<label><span>Assign to</span><select name="assignedTo">${ownerOptions(lead.assignedTo || "", true)}</select></label>` : ""}
       <label><span>Urgency</span>
         <select name="urgency">
           <option ${lead.urgency === "Hot" ? "selected" : ""}>Hot</option>
@@ -3356,11 +3357,17 @@ async function createParsedLeadAndNotify() {
   applyParsedLeadPreviewEdits();
   setParsedLeadSubmitState(true);
   try {
+    const assignedTo = canManageAll() ? document.querySelector('#parsedLeadPreview [name="assignedTo"]')?.value || "" : "";
     const result = await authenticatedAppApiRequest("/api/manual-lead", {
       method: "POST",
-      body: JSON.stringify({ ...parsedLeadDraft, personalLead: !canManageAll() }),
+      body: JSON.stringify({ ...parsedLeadDraft, assignedTo, personalLead: !canManageAll() }),
     });
-    await refreshFromCloud({ silent: true });
+    if (result.lead) {
+      const index = leads.findIndex((lead) => String(lead.id) === String(result.lead.id));
+      if (index < 0) leads.unshift(result.lead);
+      else Object.assign(leads[index], result.lead);
+      saveAll();
+    }
     resetParsedLeadIntake({ silent: true, focus: false });
     switchView("dashboard");
     showToast(result.duplicateSubmission
@@ -3891,7 +3898,12 @@ document.addEventListener("click", (event) => {
   if (nav) switchView(nav.dataset.view);
 
   const editLead = event.target.closest("[data-edit-lead]");
-  if (editLead) openLeadDialog(leads.find((lead) => lead.id === Number(editLead.dataset.editLead)));
+  if (editLead) {
+    const lead = visibleLeads().find((entry) => String(entry.id) === editLead.dataset.editLead);
+    if (lead) openLeadDialog(lead);
+    else showToast("This lead is no longer available. Refresh cloud data and try again.");
+    return;
+  }
 
   const acknowledgeFunnel = event.target.closest("[data-ack-funnel]");
   if (acknowledgeFunnel) {
@@ -3901,7 +3913,8 @@ document.addEventListener("click", (event) => {
 
   const openLead = event.target.closest("[data-open-lead]");
   if (openLead && !event.target.closest("button, a, input, select, textarea")) {
-    openLeadDialog(leads.find((lead) => lead.id === Number(openLead.dataset.openLead)));
+    const lead = visibleLeads().find((entry) => String(entry.id) === openLead.dataset.openLead);
+    if (lead) openLeadDialog(lead);
   }
 
   const attemptLead = event.target.closest("[data-attempt-lead]");
