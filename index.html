@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="assets/lead-router-icon.svg" />
     <link rel="apple-touch-icon" href="assets/lead-router-icon.svg" />
-    <link rel="stylesheet" href="styles.css?v=118" />
+    <link rel="stylesheet" href="styles.css?v=119" />
   </head>
   <body>
     <main class="app-shell">
@@ -345,11 +345,12 @@
           </section>
           <section class="panel master-only">
             <div class="panel-header">
-              <div><h2>Find duplicate leads</h2><p>Open the record you want to keep, then choose the duplicate and owner in Merge duplicates.</p></div>
+              <div><h2>Find duplicate leads</h2><p>Open, assign, archive, or merge records from the results below.</p></div>
             </div>
             <div class="filter-row">
               <label>Search duplicates <input id="duplicateSearch" type="search" placeholder="Name, email, phone, or property" /></label>
               <button class="primary-button" id="findDuplicatesButton" type="button">Find duplicates</button>
+              <label><input id="includeArchivedDuplicates" type="checkbox" /> Include archived</label>
             </div>
             <div id="duplicateSearchResults" aria-live="polite"></div>
           </section>
@@ -420,7 +421,7 @@
             </div>
             <div class="settings-card">
               <strong>Data tools</strong>
-              <p><strong>Lead Relay version 118</strong></p>
+              <p><strong>Lead Relay version 119</strong></p>
               <p>Use these only when you need a backup, restore, or FiveStreet import.</p>
               <label class="master-only">Assign FiveStreet import to
                 <select id="csvImportOwner">
@@ -699,14 +700,14 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app-v97.js?v=118"></script>
+    <script src="app-v97.js?v=119"></script>
     <script>
       if ("serviceWorker" in navigator && location.protocol !== "file:") {
         let refreshing = false;
         const activateWaitingWorker = (registration) => {
           if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
         };
-        navigator.serviceWorker.register("service-worker.js?v=118", { updateViaCache: "none" }).then((registration) => {
+        navigator.serviceWorker.register("service-worker.js?v=119", { updateViaCache: "none" }).then((registration) => {
           activateWaitingWorker(registration);
           registration.addEventListener("updatefound", () => {
             const worker = registration.installing;

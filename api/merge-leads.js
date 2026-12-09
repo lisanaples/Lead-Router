@@ -32,6 +32,29 @@ module.exports = async function handler(request, response) {
       return response.status(400).json({ ok: false, error: "Choose an existing team member." });
     }
     const leads = Array.isArray(workspace.leads) ? workspace.leads : [];
+    if (body.action === "assign" || body.action === "archive") {
+      const lead = leads.find((entry) => String(entry.id) === String(body.leadId));
+      if (!lead || lead.mergedIntoLeadId || lead.status === "archived") {
+        return response.status(409).json({ ok: false, error: "This record is no longer active. Refresh and try again." });
+      }
+      const now = new Date().toISOString();
+      let text;
+      if (body.action === "archive") {
+        lead.status = "archived";
+        text = "Archived from duplicate search.";
+      } else {
+        lead.assignedTo = owner;
+        if (owner && lead.status === "new") lead.status = "claimed";
+        if (!owner && lead.status === "claimed") lead.status = "new";
+        if (owner && !lead.claimedAt) lead.claimedAt = now.slice(0, 10);
+        text = owner ? `Assigned to ${owner} from duplicate search.` : "Unassigned from duplicate search.";
+      }
+      lead.updatedAt = now;
+      lead.activity = Array.isArray(lead.activity) ? lead.activity : [];
+      lead.activity.unshift({ at: now, text });
+      await saveWorkspace(workspace);
+      return response.status(200).json({ ok: true, lead });
+    }
     const primary = leads.find((entry) => String(entry.id) === String(body.primaryId));
     const duplicate = leads.find((entry) => String(entry.id) === String(body.duplicateId));
     if (!primary || !duplicate || String(primary.id) === String(duplicate.id)) {

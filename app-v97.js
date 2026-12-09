@@ -2204,9 +2204,10 @@ function renderDuplicateSearch() {
     return;
   }
   const query = document.querySelector("#duplicateSearch").value.trim().toLowerCase();
+  const includeArchived = document.querySelector("#includeArchivedDuplicates").checked;
   const groups = new Map();
   for (const lead of leads) {
-    if (lead.mergedIntoLeadId) continue;
+    if (lead.mergedIntoLeadId || (!includeArchived && lead.status === "archived")) continue;
     for (const [field, value] of duplicateKeys(lead)) {
       const key = `${field}: ${value}`;
       if (!groups.has(key)) groups.set(key, []);
@@ -2230,9 +2231,50 @@ function renderDuplicateSearch() {
         <div class="filter-row">
           <button class="ghost-button small-button" type="button" data-edit-lead="${escapeAttr(lead.id)}">Open ${escapeHtml(lead.name)}</button>
           <span>${escapeHtml([lead.assignedTo || "Unassigned", statusLabel(lead.status), lead.property, lead.email, lead.phone, lead.claimedAt ? `Claimed ${dateOnlyLabel(lead.claimedAt)}` : dateOnlyLabel(lead.createdAt)].filter(Boolean).join(" · "))}</span>
+          <div class="setup-actions" data-duplicate-row="${escapeAttr(lead.id)}">
+            <label>Owner <select data-duplicate-owner>${ownerOptions(lead.assignedTo || "", true)}</select></label>
+            ${lead.status !== "archived" ? '<button class="ghost-button small-button" type="button" data-duplicate-action="assign">Save owner</button><button class="ghost-button small-button" type="button" data-duplicate-action="archive">Archive</button>' : ""}
+            <button class="ghost-button small-button" type="button" data-duplicate-action="merge">Merge into this record</button>
+          </div>
         </div>`).join("")}
     </article>`).join("") + (matches.length > 40 ? "<p>Showing the first 40 groups. Narrow the search to see others.</p>" : "")
     : emptyState("No possible duplicates found.");
+}
+
+let duplicateActionPending = false;
+
+async function actOnDuplicate(button) {
+  if (!canManageAll() || duplicateActionPending) return;
+  const row = button.closest("[data-duplicate-row]");
+  const lead = leads.find((entry) => String(entry.id) === row.dataset.duplicateRow);
+  if (!lead) return;
+  const action = button.dataset.duplicateAction;
+  if (action === "merge") {
+    openLeadDialog(lead);
+    document.querySelector("#duplicateMergeSection").scrollIntoView({ block: "start" });
+    document.querySelector("#duplicateLeadSelect").focus({ preventScroll: true });
+    return;
+  }
+  const owner = row.querySelector("[data-duplicate-owner]").value;
+  if (action === "archive" && !window.confirm(`Archive ${lead.name} (${lead.assignedTo || "Unassigned"})? You can still find it under Archived.`)) return;
+  duplicateActionPending = true;
+  button.disabled = true;
+  try {
+    const { lead: saved } = await authenticatedAppApiRequest("/api/merge-leads", {
+      method: "POST",
+      body: JSON.stringify({ action, leadId: lead.id, owner }),
+    });
+    const current = leads.find((entry) => String(entry.id) === String(saved.id));
+    if (current) Object.assign(current, saved);
+    saveAll();
+    renderAll();
+    showToast(action === "archive" ? "Lead moved to Archived." : owner ? `Lead assigned to ${owner}.` : "Lead unassigned.");
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    duplicateActionPending = false;
+    button.disabled = false;
+  }
 }
 
 function likelyDuplicateLeads(lead = {}) {
@@ -3850,6 +3892,11 @@ function processViewLeadLink() {
 }
 
 document.addEventListener("click", (event) => {
+  const duplicateAction = event.target.closest("[data-duplicate-action]");
+  if (duplicateAction) {
+    void actOnDuplicate(duplicateAction);
+    return;
+  }
   const copyFunnel = event.target.closest("[data-copy-funnel]");
   if (copyFunnel) {
     const subject = copyFunnel.dataset.copyFunnel === "subject";
@@ -4003,6 +4050,7 @@ document.querySelector("#duplicateSearch").addEventListener("search", () => {
   duplicateSearchStarted = true;
   renderDuplicateSearch();
 });
+document.querySelector("#includeArchivedDuplicates").addEventListener("change", renderDuplicateSearch);
 document.querySelector("#resendLeadButton").addEventListener("click", (event) => {
   resendLeadNotifications(event.currentTarget.dataset.resendLead);
 });
