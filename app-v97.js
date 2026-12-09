@@ -2224,7 +2224,7 @@ function renderDuplicateSearch() {
     else uniqueGroups.set(ids, { keys: [key], records });
   }
   const matches = [...uniqueGroups.values()].sort((a, b) => b.keys.length - a.keys.length);
-  results.innerHTML = matches.length ? matches.slice(0, 40).map(({ keys, records }) => `
+  results.innerHTML = matches.length ? `<p>${matches.length} possible duplicate group${matches.length === 1 ? "" : "s"} to review.</p>` + matches.slice(0, 40).map(({ keys, records }) => `
     <article class="note-entry">
       <strong>${escapeHtml(keys.map((key) => key.split(":")[0]).join(" + "))} match · ${records.length} records</strong>
       ${[...records].sort(sortNewest).map((lead) => `
@@ -4043,6 +4043,11 @@ document.querySelector("#leadForm").addEventListener("change", scheduleLeadFormA
 document.querySelector("#addLeadNoteButton").addEventListener("click", addLeadNote);
 document.querySelector("#mergeDuplicateLeadButton").addEventListener("click", mergeDuplicateLead);
 document.querySelector("#findDuplicatesButton").addEventListener("click", () => {
+  duplicateSearchStarted = true;
+  renderDuplicateSearch();
+});
+document.querySelector("#scanDuplicatesButton").addEventListener("click", () => {
+  document.querySelector("#duplicateSearch").value = "";
   duplicateSearchStarted = true;
   renderDuplicateSearch();
 });
