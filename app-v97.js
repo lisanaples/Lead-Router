@@ -794,7 +794,10 @@ function dateTimeLabel(value) {
 
 function dateOnlyLabel(value) {
   if (!value) return "";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(`${value}T12:00:00`));
+  const datePart = String(value).match(/^\d{4}-\d{2}-\d{2}(?=$|T)/)?.[0];
+  const date = new Date(datePart ? `${datePart}T12:00:00` : value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
 }
 
 function dateKey(date = new Date()) {
