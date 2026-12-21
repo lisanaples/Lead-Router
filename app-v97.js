@@ -620,16 +620,23 @@ async function updatePassword(password) {
   showToast("Password updated. You are signed in to Lead Relay.");
 }
 
+let contactAttemptRevision = 0;
+
 async function performRefreshFromCloud(options = {}) {
   if (!cloudSession?.access_token) {
     if (!options.silent) showToast("Sign in first to refresh cloud data.");
     return false;
   }
+  const attemptRevision = contactAttemptRevision;
   try {
     const rows = await supabaseRequest(`/rest/v1/lead_router_records?id=eq.${encodeURIComponent(CLOUD_RECORD_ID)}&select=data&limit=1`);
     if (rows?.[0]?.data) {
       const repairedClaimAssignment = (rows[0].data.leads || []).some((lead) => lead.status === "claimed" && !String(lead.assignedTo || "").trim());
-      const { recoveredClaimDates, repairedLeadContacts, normalizedPhoneNumbers } = applySnapshot(rows[0].data);
+      const snapshot = rows[0].data;
+      const preserveLocalEdits = attemptRevision !== contactAttemptRevision || ["pending", "saving", "error"].includes(syncState);
+      const { recoveredClaimDates, repairedLeadContacts, normalizedPhoneNumbers } = applySnapshot(preserveLocalEdits
+        ? { ...snapshot, leads: mergeLeadSnapshots(leads, snapshot.leads || []) }
+        : snapshot);
       if (repairedClaimAssignment || recoveredClaimDates || repairedLeadContacts || normalizedPhoneNumbers) await syncCloudSnapshot({ silent: true });
       if (!options.silent) {
         if (normalizedPhoneNumbers) showToast(`Standardized ${normalizedPhoneNumbers} lead phone number${normalizedPhoneNumbers === 1 ? "" : "s"} to ten digits.`);
@@ -2370,7 +2377,6 @@ function renderContactAttemptSummary(lead = {}) {
   const attempts = Number(lead.contactAttempts || 0);
   document.querySelector("#contactAttemptCount").textContent = `${attempts} contact attempt${attempts === 1 ? "" : "s"}`;
   document.querySelector("#lastContactAttempt").textContent = lastContactAttemptLabel(lead);
-  document.querySelector("#logContactAttemptButton").dataset.attemptLead = lead.id || "";
   const undoButton = document.querySelector("#undoContactAttemptButton");
   undoButton.dataset.undoAttemptLead = lead.id || "";
   undoButton.disabled = !lead.id || attempts < 1;
@@ -2726,6 +2732,7 @@ function saveLead(form, options = {}) {
     leads.unshift(lead);
     if (options.broadcast && canManageAll()) broadcastLead(lead);
     form.elements.leadId.value = lead.id;
+    renderContactAttemptSummary(lead);
   }
   saveAndSync({ silent: options.silent !== false });
   if (options.close) {
@@ -2895,7 +2902,7 @@ function updateLeadStatus(leadId, status) {
 }
 
 function logContactAttempt(leadId, attemptType = "Contact") {
-  const lead = leads.find((entry) => entry.id === Number(leadId));
+  const lead = leads.find((entry) => String(entry.id) === String(leadId));
   if (!lead) return;
   const lockKey = String(lead.id);
   if (contactAttemptLocks.has(lockKey)) return;
@@ -2914,7 +2921,8 @@ function logContactAttempt(leadId, attemptType = "Contact") {
   }
   if (["new", "claimed"].includes(lead.status)) lead.status = "attempted";
   addActivity(lead, `${label} attempt #${lead.contactAttempts} logged.`);
-  saveAndSync();
+  contactAttemptRevision += 1;
+  saveAndSync({ immediate: true });
   renderAll();
   if (document.querySelector("#leadDialog")?.open && String(document.querySelector("#leadForm")?.elements?.leadId?.value) === String(lead.id)) {
     renderContactAttemptSummary(lead);
@@ -2923,7 +2931,7 @@ function logContactAttempt(leadId, attemptType = "Contact") {
 }
 
 function undoLastContactAttempt(leadId) {
-  const lead = leads.find((entry) => entry.id === Number(leadId));
+  const lead = leads.find((entry) => String(entry.id) === String(leadId));
   if (!lead) return;
   const currentCount = Number(lead.contactAttempts || 0);
   if (currentCount < 1) {
@@ -2940,7 +2948,8 @@ function undoLastContactAttempt(leadId) {
     if (lead.status === "attempted") lead.status = lead.assignedTo ? "claimed" : "new";
   }
   addActivity(lead, `Contact attempt count corrected from ${currentCount} to ${lead.contactAttempts}.`);
-  saveAndSync();
+  contactAttemptRevision += 1;
+  saveAndSync({ immediate: true });
   renderAll();
   if (document.querySelector("#leadDialog")?.open && String(document.querySelector("#leadForm")?.elements?.leadId?.value) === String(lead.id)) {
     renderContactAttemptSummary(lead);
@@ -4082,6 +4091,13 @@ document.querySelector("#leadForm").addEventListener("submit", (event) => {
 document.querySelector("#leadForm").addEventListener("input", scheduleLeadFormAutoSave);
 document.querySelector("#leadForm").addEventListener("change", scheduleLeadFormAutoSave);
 document.querySelector("#addLeadNoteButton").addEventListener("click", addLeadNote);
+document.querySelector("#logContactAttemptButton").addEventListener("click", () => {
+  const form = document.querySelector("#leadForm");
+  window.clearTimeout(leadFormAutoSaveTimer);
+  const lead = saveLead(form, { activity: false, silent: true });
+  if (lead) logContactAttempt(lead.id);
+  else showToast("Enter the lead's details before logging a contact attempt.");
+});
 document.querySelector("#mergeDuplicateLeadButton").addEventListener("click", mergeDuplicateLead);
 document.querySelector("#findDuplicatesButton").addEventListener("click", () => {
   recentDuplicatesOnly = false;
