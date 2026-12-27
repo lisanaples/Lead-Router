@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="assets/lead-router-icon.svg" />
     <link rel="apple-touch-icon" href="assets/lead-router-icon.svg" />
-    <link rel="stylesheet" href="styles.css?v=122" />
+    <link rel="stylesheet" href="styles.css?v=123" />
   </head>
   <body>
     <main class="app-shell">
@@ -298,6 +298,13 @@
         <section class="view" id="reportsView">
           <section class="panel">
             <div class="panel-header">
+              <div><h2>Automated email funnels</h2><p>All dates. Review email progress and follow-up by lead.</p></div>
+              <label id="funnelReportOwnerControl">Team member <select id="funnelReportOwner"></select></label>
+            </div>
+            <div id="funnelLeadReport" class="report-table"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-header">
               <div>
                 <span class="eyebrow">Reports</span>
                 <h2>Lead Performance</h2>
@@ -322,7 +329,7 @@
             <div class="panel-header">
               <div>
                 <span class="eyebrow">Overall stats</span>
-                <h2>Lead Funnel</h2>
+                <h2>Lead Pipeline Summary</h2>
               </div>
             </div>
             <div class="report-grid" id="overallStatsReport"></div>
@@ -423,7 +430,7 @@
             </div>
             <div class="settings-card">
               <strong>Data tools</strong>
-              <p><strong>Lead Relay version 122</strong></p>
+              <p><strong>Lead Relay version 123</strong></p>
               <p>Use these only when you need a backup, restore, or FiveStreet import.</p>
               <label class="master-only">Assign FiveStreet import to
                 <select id="csvImportOwner">
@@ -622,7 +629,7 @@
             </div>
           </div>
           <label>Email subject <input id="engagementSubject" type="text" maxlength="200" /></label>
-          <label>Message <textarea id="engagementDraft" maxlength="12200" placeholder="Write a message or choose a draft above."></textarea></label>
+          <label>Message <textarea id="engagementDraft" maxlength="12300" placeholder="Write a message or choose a draft above."></textarea></label>
           <div class="button-row">
             <button class="ghost-button" type="button" id="copyDraftButton">Copy message</button>
             <button class="ghost-button" type="button" id="copySubjectButton">Copy subject</button>
@@ -702,14 +709,14 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app-v97.js?v=122"></script>
+    <script src="app-v97.js?v=123"></script>
     <script>
       if ("serviceWorker" in navigator && location.protocol !== "file:") {
         let refreshing = false;
         const activateWaitingWorker = (registration) => {
           if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
         };
-        navigator.serviceWorker.register("service-worker.js?v=122", { updateViaCache: "none" }).then((registration) => {
+        navigator.serviceWorker.register("service-worker.js?v=123", { updateViaCache: "none" }).then((registration) => {
           activateWaitingWorker(registration);
           registration.addEventListener("updatefound", () => {
             const worker = registration.installing;

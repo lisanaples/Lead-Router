@@ -1792,7 +1792,54 @@ function percentLabel(value, total) {
 }
 
 function reportScope() {
-  return visibleLeads().filter(leadInReportRange);
+  return visibleLeads().filter((lead) => (canManageAll() || lead.assignedTo === myOwner) && leadInReportRange(lead));
+}
+
+function funnelReportProgress(lead) {
+  const sequence = FUNNEL_EMAIL_PREVIEWS[lead.funnel];
+  const ongoing = lead.funnel === "longTermNurture";
+  const sent = Math.max(0, Number(lead.funnelStep) || 0);
+  const total = sequence?.emails.length || 0;
+  const completed = Boolean(sequence && !ongoing && sent >= total);
+  const closed = ["closed", "converted", "lost", "doNotContact", "archived"].includes(lead.status) || lead.emailOptOut;
+  const reviewed = Boolean(lead.funnelCompletionAcknowledged);
+  const completionIsCurrent = lead.funnelCompletedAt && (!lead.funnelStartedAt || Date.parse(lead.funnelCompletedAt) >= Date.parse(lead.funnelStartedAt));
+  const needsReview = !closed && (completed ? !reviewed || !completionIsCurrent : Boolean(lead.funnelCompletedAt && !reviewed));
+  const state = closed ? "Email stopped" : completed ? "Sequence complete" : !sequence ? "No active sequence" : lead.funnelPaused ? "Paused" : ongoing ? "Ongoing" : "In progress";
+  const next = closed ? statusLabel(lead.status) + (lead.emailOptOut ? " · Opted out" : "")
+    : needsReview ? "Needs next step"
+    : completed ? "Reviewed"
+    : lead.funnelPaused ? "Paused"
+    : lead.nextAutomatedEmailAt ? `Next email ${dateOnlyLabel(lead.nextAutomatedEmailAt)}` : "No email scheduled";
+  return { sent, total: ongoing ? 0 : total, completed, needsReview, state, next };
+}
+
+function renderFunnelLeadReport() {
+  const ownerSelect = document.querySelector("#funnelReportOwner");
+  const master = canManageAll();
+  const selected = ownerSelect.options.length ? ownerSelect.value : "all";
+  document.querySelector("#funnelReportOwnerControl").classList.toggle("hidden", !master);
+  const roster = visibleLeads().filter((lead) => !lead.mergedIntoLeadId
+    && (master || lead.assignedTo === myOwner)
+    && (FUNNEL_EMAIL_PREVIEWS[lead.funnel] || lead.funnelCompletedAt));
+  ownerSelect.innerHTML = ownerFilterOptions(selected);
+  if (selected === "") ownerSelect.value = "";
+  if (!Array.from(ownerSelect.options).some((option) => option.value === selected)) ownerSelect.value = "all";
+  const owner = ownerSelect.value;
+  const rows = roster.filter((lead) => !master || owner === "all" || (lead.assignedTo || "") === owner)
+    .map((lead) => ({ lead, progress: funnelReportProgress(lead) }))
+    .sort((a, b) => Number(b.progress.needsReview) - Number(a.progress.needsReview) || sortNewest(a.lead, b.lead));
+  document.querySelector("#funnelLeadReport").innerHTML = rows.length ? `
+    <div class="funnel-report-scroll"><table class="funnel-report-table">
+      <thead><tr><th scope="col">Lead</th><th scope="col">Owner</th><th scope="col">Funnel</th><th scope="col">Emails sent</th><th scope="col">Status / next step</th></tr></thead>
+      <tbody>${rows.map(({ lead, progress }) => `<tr>
+        <th scope="row"><button class="ghost-button small-button" type="button" data-edit-lead="${escapeAttr(lead.id)}">${escapeHtml(lead.name)}</button></th>
+        <td>${escapeHtml(lead.assignedTo || "Unassigned")}</td>
+        <td>${escapeHtml(FUNNEL_EMAIL_PREVIEWS[lead.funnel]?.label || "No active funnel")}</td>
+        <td>${progress.sent}${progress.total ? ` of ${progress.total}` : ""}${lead.funnel === "longTermNurture" && lead.funnelCompletionLabel === "New Lead — No Response" ? "<small>4 sent in prior No Response sequence</small>" : ""}</td>
+        <td><span>${escapeHtml(progress.state)}</span><small class="${progress.needsReview ? "funnel-report-action" : ""}">${escapeHtml(progress.next)}</small></td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : emptyState("No funnel leads for this selection.");
 }
 
 function ownerPerformanceRows(scope) {
@@ -1805,8 +1852,10 @@ function ownerPerformanceRows(scope) {
     const ownerLeadsForRange = scope.filter((lead) => lead.assignedTo === owner);
     const contacted = ownerLeadsForRange.filter(madeContact).length;
     const noContact = ownerLeadsForRange.filter((lead) => lead.status === "noContact").length;
-  const archived = ownerLeadsForRange.filter((lead) => ["doNotContact", "archived"].includes(lead.status)).length;
-    return { owner, total: ownerLeadsForRange.length, contacted, noContact, archived };
+    const archived = ownerLeadsForRange.filter((lead) => ["doNotContact", "archived"].includes(lead.status)).length;
+    const attempts = ownerLeadsForRange.reduce((sum, lead) => sum + (Number(lead.contactAttempts) || 0), 0);
+    const attempted = ownerLeadsForRange.filter((lead) => Number(lead.contactAttempts) > 0 || lead.firstAttemptedAt).length;
+    return { owner, total: ownerLeadsForRange.length, contacted, noContact, archived, attempts, attempted };
   }).filter((row) => row.total || canManageAll());
 }
 
@@ -1819,6 +1868,7 @@ function ownerPerformanceReport(scope) {
         <div class="performance-row">
           <strong>${escapeHtml(row.owner)}</strong>
           <span>${row.total} received</span>
+          <span>${row.attempts} attempts across ${row.attempted} leads</span>
           <span>${row.contacted} contacted (${percentLabel(row.contacted, row.total)})</span>
           <span>${row.noContact} no contact</span>
           <span>${row.archived} archived</span>
@@ -1829,6 +1879,7 @@ function ownerPerformanceReport(scope) {
 }
 
 function renderReports() {
+  renderFunnelLeadReport();
   const rangeSelect = document.querySelector("#reportRangeSelect");
   if (rangeSelect) rangeSelect.value = reportRange;
   const scope = reportScope();
@@ -4172,6 +4223,7 @@ document.querySelector("#reportRangeSelect").addEventListener("change", (event) 
   reportRange = event.target.value;
   renderReports();
 });
+document.querySelector("#funnelReportOwner").addEventListener("change", renderFunnelLeadReport);
 document.querySelector("#downloadMyLeads").addEventListener("click", () => downloadOwnerLeads(myOwner));
 document.querySelector("#downloadReportButton").addEventListener("click", downloadLeadPerformanceReport);
 document.querySelector("#downloadWorkflowOwner").addEventListener("click", () => downloadOwnerLeads(workflowOwner));

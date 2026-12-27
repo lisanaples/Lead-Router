@@ -1971,6 +1971,11 @@ textarea {
 }
 
 .lead-name-button { background: none; color: inherit; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
+.funnel-report-scroll { overflow-x: auto; }
+.funnel-report-table { border-collapse: collapse; width: 100%; min-width: 590px; text-align: left; }
+.funnel-report-table th, .funnel-report-table td { padding: 9px; border-bottom: 1px solid #cbd6df; vertical-align: top; }
+.funnel-report-table small { display: block; margin-top: 3px; }
+.funnel-report-action { color: #82311d; font-weight: 700; }
 .follow-up-calendar { margin-bottom: 18px; }
 .follow-up-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .follow-up-day { display: flex; flex-direction: column; gap: 6px; padding: 9px; border: 1px solid #cbd6df; border-radius: 8px; min-height: 85px; }
