@@ -1879,7 +1879,15 @@ function ownerPerformanceReport(scope) {
 }
 
 function renderReports() {
-  renderFunnelLeadReport();
+  const selectedReport = document.querySelector("#reportViewSelect").value;
+  document.querySelector("#reportRangeControl").classList.toggle("hidden", selectedReport === "funnels");
+  document.querySelectorAll("[data-report-view]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.reportView !== selectedReport);
+  });
+  if (selectedReport === "funnels") {
+    renderFunnelLeadReport();
+    return;
+  }
   const rangeSelect = document.querySelector("#reportRangeSelect");
   if (rangeSelect) rangeSelect.value = reportRange;
   const scope = reportScope();
@@ -4224,6 +4232,7 @@ document.querySelector("#reportRangeSelect").addEventListener("change", (event) 
   renderReports();
 });
 document.querySelector("#funnelReportOwner").addEventListener("change", renderFunnelLeadReport);
+document.querySelector("#reportViewSelect").addEventListener("change", renderReports);
 document.querySelector("#downloadMyLeads").addEventListener("click", () => downloadOwnerLeads(myOwner));
 document.querySelector("#downloadReportButton").addEventListener("click", downloadLeadPerformanceReport);
 document.querySelector("#downloadWorkflowOwner").addEventListener("click", () => downloadOwnerLeads(workflowOwner));

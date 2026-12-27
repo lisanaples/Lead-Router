@@ -1,8 +1,8 @@
-const CACHE_NAME = "lead-router-v124";
-const OFFLINE_PAGE = "offline-index-v124";
+const CACHE_NAME = "lead-router-v125";
+const OFFLINE_PAGE = "offline-index-v125";
 const APP_SHELL = [
-  "styles.css?v=124",
-  "app-v97.js?v=124",
+  "styles.css?v=125",
+  "app-v97.js?v=125",
   "assets/lead-router-icon.svg",
   "assets/lead-relay-background.png",
   "manifest.webmanifest"
