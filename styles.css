@@ -2028,10 +2028,24 @@ textarea {
 .view:not(#dashboardView) :is(.report-card, .pipeline-column-card, .team-card):nth-child(3n + 3) { border-top-color: #315c3c; }
 .funnel-report-table thead { background: #17394f; color: #fff; }
 .funnel-report-table tbody tr:nth-child(even) { background: #eef5f8; }
-.funnel-report-scroll { overflow-x: auto; }
-.funnel-report-table { border-collapse: collapse; width: 100%; min-width: 590px; text-align: left; }
-.funnel-report-table th, .funnel-report-table td { padding: 9px; border-bottom: 1px solid #cbd6df; vertical-align: top; }
-.funnel-report-table small { display: block; margin-top: 3px; }
+.funnel-report-scroll { max-height: clamp(240px, 65dvh, 760px); overflow: auto; }
+.funnel-report-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; text-align: left; font-size: 0.85rem; }
+.funnel-report-table th, .funnel-report-table td { padding: 5px; border-bottom: 1px solid #cbd6df; vertical-align: top; overflow-wrap: anywhere; }
+.funnel-report-table thead th { position: sticky; top: 0; z-index: 1; background: #17394f; }
+.funnel-report-table thead th:nth-child(3) { width: 20%; }
+.funnel-report-table .funnel-owner-heading th { background: #dceaf3; color: #123849; }
+.funnel-report-table button { max-width: 100%; padding: 4px 5px; overflow-wrap: anywhere; text-align: left; }
+.funnel-report-table small { display: block; margin-top: 2px; }
+#reportsView { gap: 8px; }
+#reportsView > .panel { padding: 8px; min-width: 0; }
+#reportsView .panel-header { margin-bottom: 6px; padding: 7px 9px; }
+@media (max-width: 640px) {
+  .funnel-report-table { font-size: 0.72rem; }
+  .funnel-report-table th, .funnel-report-table td { padding: 4px 3px; }
+  #reportsView > .panel:first-child > .filter-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; }
+  #reportsView #reportRangeControl { grid-column: 1 / -1; }
+  #reportsView .filter-row select { min-width: 0; }
+}
 .funnel-report-action { color: #82311d; font-weight: 700; }
 .follow-up-calendar { margin-bottom: 18px; }
 .follow-up-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
