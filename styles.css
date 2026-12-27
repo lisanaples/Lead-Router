@@ -1971,6 +1971,23 @@ textarea {
 }
 
 .lead-name-button { background: none; color: inherit; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
+#toggleAccountPanel { white-space: nowrap; }
+#toggleAccountPanel[data-sync-state="error"] { border-color: #bd394e; color: #8a2030; }
+.dashboard-lead-row { --priority-color: #f2b84b; border-left: 4px solid var(--priority-color); border-radius: 6px; background: #243d4f; color: #fff; }
+.dashboard-lead-row.priority-hot { --priority-color: #ff557c; }
+.dashboard-lead-row:is(.priority-cold, .priority-nurture) { --priority-color: #68b8d5; }
+.dashboard-lead-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 6px; width: 100%; min-height: 44px; border: 0; border-radius: 6px; padding: 5px 7px; background: transparent; color: inherit; text-align: left; }
+.dashboard-lead-open:hover { background: #315167; }
+.dashboard-lead-open strong { overflow-wrap: anywhere; }
+.dashboard-lead-open small { display: block; font-size: 0.72rem; color: #d1e0e9; overflow-wrap: anywhere; }
+.dashboard-lead-stage { text-align: right; font-size: 0.74rem; }
+.dashboard-claim-options { margin: 0 7px 5px; font-size: 0.75rem; }
+.dashboard-claim-options summary { cursor: pointer; padding: 3px 0; }
+.dashboard-claim-options .lead-actions { margin-top: 3px; }
+@media (max-width: 640px) {
+  .topbar .topbar-actions { flex-direction: row; gap: 4px; }
+  .topbar .topbar-actions button { padding-inline: 6px; font-size: 0.75rem; }
+}
 
 #leadForm > div:first-of-type {
   padding: 12px 46px 12px 14px;

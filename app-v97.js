@@ -1377,6 +1377,18 @@ function localCalendarDate(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((value) => String(value).padStart(2, "0")).join("-");
 }
 
+function dashboardLeadRow(lead, showClaim = false) {
+  const urgency = String(lead.urgency || "Warm").toLowerCase();
+  const priority = ["hot", "warm", "cold", "nurture"].includes(urgency) ? urgency : "warm";
+  return `<article class="dashboard-lead-row priority-${priority}">
+    <button class="dashboard-lead-open" type="button" data-edit-lead="${escapeAttr(lead.id)}">
+      <span><strong>${escapeHtml(lead.name)}</strong>${contactAttemptBadge(lead)}<small>${escapeHtml(lead.property || lead.source || "")}</small></span>
+      <span class="dashboard-lead-stage">${escapeHtml(statusLabel(lead.status))}${lead.funnel && lead.funnel !== "none" && FUNNELS[lead.funnel] ? `<small>${escapeHtml(FUNNELS[lead.funnel].label)}</small>` : ""}</span>
+    </button>
+    ${showClaim && lead.status === "new" ? (canManageAll() ? `<details class="dashboard-claim-options"><summary>Assign</summary><div class="lead-actions">${claimButtons(lead)}</div></details>` : `<div class="lead-actions dashboard-claim-options">${claimButtons(lead)}</div>`) : ""}
+  </article>`;
+}
+
 function renderDashboard() {
   const scope = visibleLeads();
   renderDuplicateDashboardAlert();
@@ -1405,7 +1417,7 @@ function renderDashboard() {
     </article>` : "";
   const dashboardList = (items, view, emptyText) => items.length
     ? [
-      ...items.slice(0, 20).map((lead) => leadCard(lead, true)),
+      ...items.slice(0, 20).map((lead) => dashboardLeadRow(lead, view === "attention")),
       items.length > 20 ? `<button class="dashboard-view-all ghost-button" type="button" data-view="inbox" data-inbox-view-link="${view}">View all ${items.length}</button>` : "",
     ].join("")
     : emptyState(emptyText);
@@ -1413,7 +1425,7 @@ function renderDashboard() {
   document.querySelector("#claimedLeads").innerHTML = dashboardList(claimed, "active", "No claimed leads yet.");
   document.querySelector("#recentLeads").innerHTML = recent.length
     ? [
-      ...recent.slice(0, 20).map((lead) => leadCard(lead, true)),
+      ...recent.slice(0, 20).map((lead) => dashboardLeadRow(lead)),
       recent.length > 20 ? `<button class="dashboard-view-all ghost-button" type="button" data-view="inbox" data-inbox-view-link="active">View all active leads</button>` : "",
     ].join("")
     : emptyState("No leads received in the last 7 days.");
@@ -2139,10 +2151,11 @@ function renderSyncStatus() {
   const accountPanel = document.querySelector(".sync-panel");
   const accountToggle = document.querySelector("#toggleAccountPanel");
   const canCollapse = signedIn && !passwordRecoveryMode;
-  accountPanel.classList.toggle("mobile-account-collapsed", canCollapse && !mobileAccountExpanded);
+  accountPanel.classList.toggle("hidden", canCollapse && !mobileAccountExpanded);
   accountToggle.classList.toggle("hidden", !canCollapse);
-  accountToggle.setAttribute("aria-expanded", String(mobileAccountExpanded));
-  accountToggle.textContent = mobileAccountExpanded ? "Close account ▴" : "Account ▾";
+  accountToggle.setAttribute("aria-expanded", String(canCollapse && mobileAccountExpanded));
+  accountToggle.textContent = mobileAccountExpanded ? "Account ▴" : "Account ▾";
+  accountToggle.dataset.syncState = signedIn ? syncState : "";
 }
 
 function emptyState(text) {
