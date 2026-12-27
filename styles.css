@@ -1971,6 +1971,32 @@ textarea {
 }
 
 .lead-name-button { background: none; color: inherit; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
+
+/* Carry the dashboard's navy surfaces and colored accents into the work tabs. */
+.view:not(#dashboardView) > .panel > .panel-header,
+#dashboardView > .follow-up-calendar > .panel-header,
+#dashboardView .funnel-completion-panel > .panel-header {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border-left: 4px solid #68b8d5;
+  background: linear-gradient(145deg, #172c3d, #0d1f2d);
+  color: #fff;
+}
+.view:not(#dashboardView) > .panel > .panel-header :is(h2, label),
+#dashboardView > .follow-up-calendar > .panel-header h2 { color: #fff; }
+.view:not(#dashboardView) > .panel > .panel-header :is(p, .eyebrow),
+#dashboardView > .follow-up-calendar > .panel-header p { color: #d1e0e9; }
+.view:not(#dashboardView) > .panel > .panel-header :is(input, select) { color: var(--ink); }
+#inboxView > .intake-panel { border-top: 4px solid #9b6410; }
+#settingsView > .panel { border-top: 4px solid #155167; }
+.view:not(#dashboardView) :is(.report-card, .pipeline-column-card, .team-card) {
+  border-top: 3px solid #255b7b;
+  background: #f2f7fa;
+}
+.view:not(#dashboardView) :is(.report-card, .pipeline-column-card, .team-card):nth-child(3n + 2) { border-top-color: #9b6410; }
+.view:not(#dashboardView) :is(.report-card, .pipeline-column-card, .team-card):nth-child(3n + 3) { border-top-color: #315c3c; }
+.funnel-report-table thead { background: #17394f; color: #fff; }
+.funnel-report-table tbody tr:nth-child(even) { background: #eef5f8; }
 .funnel-report-scroll { overflow-x: auto; }
 .funnel-report-table { border-collapse: collapse; width: 100%; min-width: 590px; text-align: left; }
 .funnel-report-table th, .funnel-report-table td { padding: 9px; border-bottom: 1px solid #cbd6df; vertical-align: top; }
@@ -2382,4 +2408,32 @@ label {
   .inbox-pagination > div {
     justify-content: space-between;
   }
+
+  .sidebar { padding: 8px; gap: 6px; }
+  .sidebar .brand { gap: 7px; }
+  .sidebar .brand img { width: 28px; height: 28px; }
+  .sidebar .brand small { display: none; }
+  .nav-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .nav-item { min-height: 40px; padding: 3px 2px; font-size: 0.74rem; }
+  .main { padding: 8px; }
+  .topbar { flex-direction: row; align-items: center; margin-bottom: 9px; gap: 8px; }
+  .topbar-title { gap: 6px; }
+  .topbar-title .eyebrow { display: none; }
+  .topbar h1 { font-size: clamp(1.15rem, 5vw, 1.6rem); }
+  .dashboard-logo { width: 32px; height: 32px; border-radius: 7px; }
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .metric-card, .panel { padding: 8px; }
+  .panel-header { gap: 6px; margin-bottom: 7px; }
+  .view:not(#dashboardView) > .panel > .panel-header { padding: 8px; }
+  .panel-header h2 { font-size: 1.12rem; }
+  .panel-header p { font-size: 0.82rem; }
+  .desk-layout, .lead-list, .my-leads-grid, .team-grid, .report-grid { gap: 6px; }
+  #dashboardView .lead-card, .lead-card { min-height: 0; padding: 6px 7px; }
+  #dashboardView .lead-main, .lead-main { padding: 2px 0; gap: 5px; }
+  .lead-card .lead-actions { gap: 4px; }
+  .lead-card .lead-actions button, .inbox-lead-open { min-height: 40px; padding: 4px 6px; }
+  .inbox-view-tabs { gap: 4px; margin-bottom: 7px; }
+  .report-card, .team-card, .table-row { padding: 7px; gap: 4px; }
+  .performance-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .performance-row strong { grid-column: 1 / -1; }
 }
